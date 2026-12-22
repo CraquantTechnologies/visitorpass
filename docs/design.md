@@ -330,13 +330,15 @@ Everything runs in an Azure India region so visitor data stays in the country. T
 
 **Environments**
 
-- Local: Docker Compose with PostgreSQL and a fake SMS provider that prints the OTP.
-- Staging: small shared copy, used for provider trials and client demos.
-- Production: separate resource group and credentials. No production data in staging.
+- Development (local for now): Docker Compose with PostgreSQL and a fake SMS provider that prints the OTP. A shared Azure dev environment is added later when a team needs it.
+- QA (was Staging): small shared copy, used for testing, provider trials and client demos.
+- Production: separate resource group and credentials. No production data in QA.
+
+See decision 0005.
 
 **Pipeline**
 
-GitHub Actions runs lint, unit tests, Playwright tests, dependency and secret scanning, then builds the image, deploys to staging, and waits for a manual approval before production. Database changes are Alembic migrations run as a release step. Infrastructure is written in Bicep so an environment can be rebuilt from the repository.
+GitHub Actions runs lint, unit tests, Playwright tests, dependency and secret scanning, then builds the image. Code is promoted from the `dev` branch to `qa` to `main`: a merge to `qa` deploys to QA, and a merge to `main` waits for a manual approval before it deploys to production. Database changes are Alembic migrations run as a release step. Infrastructure is written in Bicep so an environment can be rebuilt from the repository.
 
 **Alerts to set before the first pilot**
 
@@ -346,7 +348,7 @@ GitHub Actions runs lint, unit tests, Playwright tests, dependency and secret sc
 
 **Backup drill**
 
-Restore the database from backup into staging once before launch and record the time it took. A backup that has never been restored is not yet a backup.
+Restore the database from backup into QA once before launch and record the time it took. A backup that has never been restored is not yet a backup.
 
 ## Build plan
 
@@ -360,7 +362,7 @@ Phases run in order; frontend wiring for each screen happens alongside the backe
 
 - Phase 2: a visit can be registered, approved by each of the three paths, and checked out, with every step in the audit trail
 - Phase 3: an admin can find any visit, see its timeline, export it, and verify the audit chain
-- Phase 4: the end-to-end tests pass in staging and a database restore has been timed
+- Phase 4: the end-to-end tests pass in QA and a database restore has been timed
 - Phase 6: one full week at the pilot site with delivery rate and override rate reviewed daily
 
 ## Risks and open decisions
