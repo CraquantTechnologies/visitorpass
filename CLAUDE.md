@@ -28,6 +28,7 @@ Use these instead of ad hoc commands.
 
 ## Working agreement
 - Never run `git commit`, `git push` or change git config. Leave changes uncommitted for the owner to review.
+- Branches: start work from dev on a branch named for the slice or fix; open pull requests into dev; never commit or push directly to dev, qa or main; never merge between environments unless asked.
 - Work on one slice at a time, from an approved design note. Ask before adding a dependency.
 - Keep changes small and explain what you changed and what you tested.
 - If something in the design is unclear, ask. Do not guess on security, tenant isolation or audit behaviour.
