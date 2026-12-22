@@ -1,7 +1,7 @@
 # 0004: Restricted database role for the application
 
 Date: 2026-12-21
-Status: accepted
+Status: resolved by 0006
 
 **Decision:** The first database slice must create a separate, restricted application role. Tenant
 isolation tests must run as that role.

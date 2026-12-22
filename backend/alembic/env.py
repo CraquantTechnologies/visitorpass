@@ -11,8 +11,24 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
-# The database URL comes from the environment, never from alembic.ini.
-database_url = get_settings().database_url.get_secret_value()
+
+
+def _database_url() -> str:
+    """Migrations run as the schema owner, never as the restricted app role.
+
+    The test setup passes its own URL in config.attributes; otherwise the URL comes from
+    MIGRATION_DATABASE_URL, never from alembic.ini.
+    """
+    url = config.attributes.get("database_url")
+    if isinstance(url, str):
+        return url
+    migration_url = get_settings().migration_database_url
+    if migration_url is None:
+        raise RuntimeError("MIGRATION_DATABASE_URL is not set; see .env.example")
+    return migration_url.get_secret_value()
+
+
+database_url = _database_url()
 
 
 def run_migrations_offline() -> None:

@@ -1,0 +1,89 @@
+"""Test database setup.
+
+Creates a fresh database (default: the main database name plus "_test") as the owner role,
+migrates it, and gives tests two engines: the restricted app role, which every isolation and
+audit test runs as, and the owner role, used only to provision tenants and to tamper.
+"""
+
+import os
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+from alembic.config import Config
+from sqlalchemy import URL, Engine, create_engine, make_url, text
+
+from alembic import command
+from tests.helpers import TenantRef, create_tenant
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+
+
+def _required_url(name: str) -> URL:
+    value = os.environ.get(name)
+    if not value:
+        pytest.exit(f"{name} is not set; run the tests with `make test`", returncode=2)
+    return make_url(value)
+
+
+@dataclass(frozen=True)
+class DatabaseUrls:
+    owner_url: URL
+    app_url: URL
+
+
+@pytest.fixture(scope="session")
+def test_database() -> DatabaseUrls:
+    owner_main = _required_url("MIGRATION_DATABASE_URL")
+    app_main = _required_url("DATABASE_URL")
+    name = os.environ.get("TEST_DATABASE_NAME") or f"{owner_main.database}_test"
+    # The database is dropped and recreated below, so never touch one not meant for tests.
+    if not name.endswith("_test"):
+        pytest.exit(f"refusing to use database {name!r}: its name must end in _test", 2)
+    owner_url = owner_main.set(database=name)
+    app_url = app_main.set(database=name)
+
+    admin = create_engine(owner_main, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        conn.execute(text(f'CREATE DATABASE "{name}"'))
+    admin.dispose()
+
+    # Same database and schema privileges as docker/db-init/01-roles.sh gives the main one.
+    setup = create_engine(owner_url, isolation_level="AUTOCOMMIT")
+    with setup.connect() as conn:
+        conn.execute(text(f'REVOKE ALL ON DATABASE "{name}" FROM PUBLIC'))
+        conn.execute(text(f'GRANT CONNECT, TEMPORARY ON DATABASE "{name}" TO visitorpass_app'))
+        conn.execute(text("REVOKE CREATE ON SCHEMA public FROM PUBLIC"))
+        conn.execute(text("GRANT USAGE ON SCHEMA public TO visitorpass_app"))
+    setup.dispose()
+
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.attributes["database_url"] = owner_url.render_as_string(hide_password=False)
+    command.upgrade(config, "head")
+    return DatabaseUrls(owner_url=owner_url, app_url=app_url)
+
+
+@pytest.fixture(scope="session")
+def app_engine(test_database: DatabaseUrls) -> Iterator[Engine]:
+    engine = create_engine(test_database.app_url, pool_size=10)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def owner_engine(test_database: DatabaseUrls) -> Iterator[Engine]:
+    engine = create_engine(test_database.owner_url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def tenant_a(owner_engine: Engine) -> TenantRef:
+    return create_tenant(owner_engine, "Tenant A")
+
+
+@pytest.fixture
+def tenant_b(owner_engine: Engine) -> TenantRef:
+    return create_tenant(owner_engine, "Tenant B")

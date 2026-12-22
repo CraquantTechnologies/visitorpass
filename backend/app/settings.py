@@ -8,7 +8,10 @@ from pydantic import BaseModel, SecretStr
 
 class Settings(BaseModel):
     app_env: str
+    # Restricted role used by the backend; subject to row-level security.
     database_url: SecretStr
+    # Schema owner, used only by Alembic and the test setup. The running API does not need it.
+    migration_database_url: SecretStr | None = None
 
 
 @lru_cache
