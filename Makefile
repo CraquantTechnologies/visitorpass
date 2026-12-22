@@ -1,4 +1,4 @@
-.PHONY: setup dev test lint migrate \
+.PHONY: setup dev test lint migrate db-reset \
 	setup-backend setup-frontend db dev-backend dev-frontend lint-backend lint-frontend
 
 setup: .env setup-backend setup-frontend
@@ -26,8 +26,9 @@ dev-backend:
 dev-frontend:
 	cd frontend && npm run dev
 
-test:
-	cd backend && uv run --locked pytest
+# Tests need PostgreSQL: conftest creates and migrates its own database, visitorpass_test.
+test: db
+	cd backend && uv run --locked --env-file ../.env pytest
 
 lint: lint-backend lint-frontend
 
@@ -41,3 +42,9 @@ lint-frontend:
 
 migrate: db
 	cd backend && uv run --locked --env-file ../.env alembic upgrade head
+
+# Deletes the local database volume and all its data, recreates it (which runs
+# docker/db-init) and applies migrations. Use after changing role passwords in .env.
+db-reset: .env
+	docker compose down -v
+	$(MAKE) migrate

@@ -1,0 +1,11 @@
+# 0006: Tenant context, database roles and the audit chain
+
+Date: 2026-12-22
+Status: accepted
+
+**Decision:** Roles: `visitorpass_owner` owns the schema and runs migrations (`MIGRATION_DATABASE_URL`). It has NOSUPERUSER, and CREATEDB only locally, for the test database; the Azure owner role must not have CREATEDB. `visitorpass_app` (`DATABASE_URL`) has LOGIN, NOSUPERUSER and NOBYPASSRLS, and owns nothing. Every tenant table has row-level security enabled and forced, with one policy (USING and WITH CHECK) on `NULLIF(current_setting('app.tenant_id', true), '')::uuid`. An unset value matches no rows. All tenant data access goes through `app.db.tenant_session`, which sets the value per transaction with `set_config(..., true)`. Grants to the app role: `tenants` SELECT; `sites` SELECT, INSERT and UPDATE (name, status) only, with no DELETE (a site is made inactive instead); `audit_events` SELECT and INSERT. The owner role creates tenants, and sets `app.tenant_id` to do so.
+Audit: `append_event` takes `pg_advisory_xact_lock(0x41554454, hashtext(tenant_id))`, reads the last seq and hash, and inserts seq + 1. It needs READ COMMITTED, and holds the per-tenant lock until the transaction ends, so call it as the last step of a transaction. The exact hash recipe is in the docstring of `backend/app/services/audit.py`, and a known-answer test pins it. A trigger blocks UPDATE, DELETE and TRUNCATE for every role. `verify_chain` returns the first broken seq: an edited row, a broken link or a gap.
+
+**Why:** RLS must hold even when application code has a bug (0004). The payload allowlist (`ALLOWED_PAYLOAD_KEYS`) allows ids and codes only, because audit rows are kept for up to 3 years while visit data is purged at 180 days, so any personal data in them would outlive its retention. A new key is added by a pull request with a one-line note on why it is needed.
+
+**Consequences:** The design doc's masked mobiles, notes, device, IP and export filters are not stored in audit events. The retention purge of old audit events is deferred to the security slice, which must change the trigger, since today it blocks everyone. An owner can still disable the trigger. `verify_chain` catches edits, broken links and gaps, but not the deletion of the newest events; only anchoring the latest hash outside the database (security slice) detects that.

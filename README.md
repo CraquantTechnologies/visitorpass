@@ -22,7 +22,8 @@ make dev      # start PostgreSQL, backend and frontend; Ctrl+C stops backend and
 - API docs: http://localhost:8000/docs
 
 PostgreSQL keeps running after Ctrl+C. Stop it with `docker compose down`; the data is kept.
-If port 5432 is taken, change `POSTGRES_PORT` and the port in `DATABASE_URL` in `.env`.
+If port 5432 is taken, change `POSTGRES_PORT` and the port in `DATABASE_URL` and
+`MIGRATION_DATABASE_URL` in `.env`.
 
 ## Other commands
 
@@ -30,6 +31,7 @@ If port 5432 is taken, change `POSTGRES_PORT` and the port in `DATABASE_URL` in 
 make test                         # backend tests
 make lint                         # ruff, mypy and eslint
 make migrate                      # apply database migrations (starts PostgreSQL if needed)
+make db-reset                     # delete the local database and its data, recreate the roles, migrate
 cd frontend && npm run build      # production build, written to frontend/dist
 ```
 

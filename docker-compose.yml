@@ -7,11 +7,16 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:?run make setup first}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make setup first}
       POSTGRES_DB: ${POSTGRES_DB:?run make setup first}
+      # Read by docker/db-init/01-roles.sh on an empty volume
+      MIGRATION_DB_PASSWORD: ${MIGRATION_DB_PASSWORD:?add MIGRATION_DB_PASSWORD to .env, see .env.example}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?add APP_DB_PASSWORD to .env, see .env.example}
     ports:
       # Reachable from this machine only
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
+      # Runs only when the volume is empty; see `make db-reset`
+      - ./docker/db-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 2s
