@@ -136,15 +136,15 @@ A host decision that arrives after a visit is rejected, cancelled or expired is 
 
 ## Audit trail
 
-The audit trail is a Phase 1 feature because it is what lets a client check every action at the gate. It is append-only and tamper-evident: any edit or deletion shows up when the chain is verified.
+The audit trail is a Phase 1 feature because it is what lets a client check every action at the gate. It is append-only and tamper-evident: any edited row, broken link or gap shows up when the chain is verified, and deletion of the newest events is caught by the daily anchoring below. See decision 0006.
 
 **Design**
 
-- One row per event in `audit_events`: time, tenant, site, actor type and ID, action, the visit or record it touches, device and IP, and a JSON `details` field (before and after values for changes).
+- One row per event in `audit_events`: time, tenant, a per-tenant sequence number, site, actor type and ID (empty for a system actor), action, the record it touches, the previous hash and its own hash, and a JSON `payload` field of ids and codes only; for a settings change it holds the setting name and its old and new value. Device and IP are not stored.
 - Actor types are `guard`, `admin`, `host_link` (a host acting from an SMS link) and `system`.
 - The application's database role has INSERT and SELECT only on this table, and a trigger rejects UPDATE and DELETE. Only the retention job, running as a separate role, may delete rows past their retention date.
 - Each row stores `prev_hash` and `hash` (SHA-256 over the previous hash and the row's canonical content), chained per tenant. A nightly job and an admin "verify" button recompute the chain and report the first broken row.
-- Events store visit IDs and masked mobiles, never photos or ID digits, so the audit trail can be kept longer than the visit records. The retention period for audit rows is a tenant setting; the default is one year, and a client can set up to three years.
+- Events store ids and codes only, never mobile numbers, names, free-text notes, photos or ID digits, so the audit trail can be kept longer than the visit records. The retention period for audit rows is a tenant setting; the default is one year, and a client can set up to three years.
 - Events are written in the same database transaction as the change they describe, so an action cannot succeed without its trail.
 - Anchoring: a daily copy of each tenant’s chain head is written to write-once storage outside the main database, so a rewritten chain no longer matches. When the purge job deletes old rows it stores a checkpoint hash, and verification starts from that checkpoint. Audit payloads hold no personal data.
 - Changes to OTP policy and other settings are audited with the old and new values and take effect immediately for every visit, including visitors already inside.
@@ -156,9 +156,9 @@ The audit trail is a Phase 1 feature because it is what lets a client check ever
 | Sign-in | `auth.login`, `auth.login_failed`, `auth.lockout`, `auth.logout` |
 | OTP | `otp.sent`, `otp.verified`, `otp.failed`, `otp.override` (with reason) |
 | Visit | `visit.created`, `visit.checked_in`, `visit.checked_out`, `visit.force_out` |
-| Approval | `approval.recorded_by_guard` (method and note), `approval.link_sent`, `approval.approved_by_host`, `approval.rejected_by_host` |
+| Approval | `approval.recorded_by_guard` (method), `approval.link_sent`, `approval.approved_by_host`, `approval.rejected_by_host` |
 | Admin data | `host.created`, `host.updated`, `host.disabled`, `user.created`, `user.disabled`, `settings.changed` |
-| Data handling | `export.csv` (who and filters), `photo.viewed`, `purge.run` (counts), `audit.verified` |
+| Data handling | `export.csv` (who and row count), `photo.viewed`, `purge.run` (counts), `audit.verified` |
 
 Added events: `shift.started`, `shift.ended` (with how it ended), `approval.link_resent`, `approval.approved_for_later`, `visit.cancelled`, `visit.expired`, `auth.backup_code_issued`, `auth.pin_reset`, `device.revoked`. `settings.changed` carries the old and new value of every OTP setting.
 

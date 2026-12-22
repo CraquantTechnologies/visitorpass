@@ -14,6 +14,7 @@ Source of truth: `docs/design.md` (design) and `docs/decisions/` (one short file
 ## Non-negotiable rules
 1. Every table has `tenant_id`. Every request runs with the tenant context set per transaction (`SET LOCAL`), and row-level security is on. Never bypass it.
    All tenant data access goes through `app.db.tenant_session` (decision 0006).
+   Never call `session.commit()` inside `tenant_session`; it ends the transaction and the tenant setting with it.
 2. The audit trail is append-only with a per-tenant SHA-256 hash chain. No personal data in audit payloads. Never update or delete audit rows.
 3. Every gate action (check-in, check-out, approve, force-out) takes an `Idempotency-Key`. Status changes are conditional updates. Only `checked_in` counts as on site.
 4. Photos are uploaded first (`POST /photos`) and referenced by a token.
