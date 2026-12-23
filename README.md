@@ -35,4 +35,26 @@ make db-reset                     # delete the local database and its data, recr
 cd frontend && npm run build      # production build, written to frontend/dist
 ```
 
+## Setting up a client
+
+These commands run as the schema owner (`MIGRATION_DATABASE_URL`) and write audit events. A
+temporary PIN or backup code is printed once and never stored in clear. Run them in `backend/`:
+
+```sh
+alias vp='uv run --locked --env-file ../.env python -m app.cli'
+
+vp create-tenant --code acme --name "Acme Forgings"          # code: 3 to 20 of a-z, 0-9, hyphen
+vp create-site --tenant acme --name "Pune plant"             # prints the site ID
+vp create-gate --tenant acme --site SITE_ID --name "Main gate"
+vp create-user --tenant acme --role guard --code g1 --name "Ravi" --site SITE_ID --mobile 9876543210
+vp create-user --tenant acme --role admin --code boss --name "Asha"
+vp reset-pin --tenant acme --user g1                         # new temporary PIN, clears a lockout
+vp issue-backup-code --tenant acme --user g1                 # stands in for the OTP once, for 1 hour
+```
+
+With `SMS_BACKEND=console` the OTP is printed in the backend's terminal.
+
+An `.env` made before guard sign-in needs `JWT_SECRET` and `OTP_HMAC_KEY` (see `.env.example`).
+The backend does not start without them.
+
 `.env` is for local use only and is ignored by git. Never commit real secrets.

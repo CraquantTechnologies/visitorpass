@@ -1,0 +1,67 @@
+"""What routes depend on: the database engine, the SMS provider and the signed-in caller."""
+
+from typing import Annotated
+
+from fastapi import Depends, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import Engine
+
+from app.db import get_engine
+from app.errors import ApiError, Refusal
+from app.providers.sms import SmsProvider
+from app.security import AccessClaims, decode_token
+from app.services.sms import get_sms_provider
+
+NOT_AUTHENTICATED = Refusal(401, "not_authenticated")
+FORBIDDEN = Refusal(403, "forbidden")
+PIN_CHANGE_REQUIRED = Refusal(403, "pin_change_required")
+
+_bearer = HTTPBearer(auto_error=False)
+
+
+def db_engine() -> Engine:
+    return get_engine()
+
+
+def sms_provider() -> SmsProvider:
+    return get_sms_provider()
+
+
+def no_store(response: Response) -> None:
+    """Keep tokens, PINs and codes out of every cache."""
+    response.headers["Cache-Control"] = "no-store"
+
+
+def current_claims(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> AccessClaims:
+    claims = decode_token(AccessClaims, credentials.credentials) if credentials else None
+    if claims is None:
+        raise ApiError(NOT_AUTHENTICATED)
+    return claims
+
+
+def any_guard(claims: Annotated[AccessClaims, Depends(current_claims)]) -> AccessClaims:
+    """A guard, including one who must still change a temporary PIN."""
+    if claims.role != "guard":
+        raise ApiError(FORBIDDEN)
+    return claims
+
+
+def require_guard(claims: Annotated[AccessClaims, Depends(any_guard)]) -> AccessClaims:
+    if claims.scope != "full":
+        raise ApiError(PIN_CHANGE_REQUIRED)
+    return claims
+
+
+def require_admin(claims: Annotated[AccessClaims, Depends(current_claims)]) -> AccessClaims:
+    if claims.role != "admin" or claims.scope != "full":
+        raise ApiError(FORBIDDEN)
+    return claims
+
+
+EngineDep = Annotated[Engine, Depends(db_engine)]
+SmsDep = Annotated[SmsProvider, Depends(sms_provider)]
+AnyGuard = Annotated[AccessClaims, Depends(any_guard)]
+Guard = Annotated[AccessClaims, Depends(require_guard)]
+Admin = Annotated[AccessClaims, Depends(require_admin)]

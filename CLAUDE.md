@@ -20,8 +20,9 @@ Source of truth: `docs/design.md` (design) and `docs/decisions/` (one short file
 4. Photos are uploaded first (`POST /photos`) and referenced by a token.
 5. Each visit stores its own snapshot of name and company. Never rewrite history from the profile.
 6. OTP is a client setting at check-in and at check-out (default off). Policy changes apply immediately to every visit. Override needs a reason code, a note and a photo.
-7. No secrets in git. Config comes from environment variables; `.env.example` holds fake values only.
-8. Every feature ships with tests. Tests run against a real PostgreSQL, not a mock.
+7. Never log PINs, OTPs, backup codes or tokens.
+8. No secrets in git. Config comes from environment variables; `.env.example` holds fake values only.
+9. Every feature ships with tests. Tests run against a real PostgreSQL, not a mock.
 
 ## Commands
 - `make setup`: install everything. `make dev`: run database, backend and frontend.

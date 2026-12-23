@@ -6,16 +6,21 @@ audit test runs as, and the owner role, used only to provision tenants and to ta
 """
 
 import os
+import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import URL, Engine, create_engine, make_url, text
 
 from alembic import command
-from tests.helpers import TenantRef, create_tenant
+from app.main import app
+from app.routes.deps import db_engine, sms_provider
+from app.services import provisioning
+from tests.helpers import FakeSms, TenantRef, World, add_guard, create_tenant
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
@@ -87,3 +92,41 @@ def tenant_a(owner_engine: Engine) -> TenantRef:
 @pytest.fixture
 def tenant_b(owner_engine: Engine) -> TenantRef:
     return create_tenant(owner_engine, "Tenant B")
+
+
+@pytest.fixture
+def world(app_engine: Engine, owner_engine: Engine) -> Iterator[World]:
+    code = f"w-{uuid.uuid4().hex[:12]}"
+    tenant_id = provisioning.create_tenant(owner_engine, code=code, name="World")
+    site_id = provisioning.create_site(owner_engine, tenant_id, name="Plant")
+    gates = [
+        provisioning.create_gate(owner_engine, tenant_id, site_id=site_id, name=name)
+        for name in ("Main gate", "Back gate")
+    ]
+    admin = provisioning.create_user(
+        owner_engine,
+        tenant_id,
+        role="admin",
+        user_code="admin",
+        name="Test Admin",
+        site_id=None,
+        mobile=None,
+    )
+    sms = FakeSms()
+    app.dependency_overrides[db_engine] = lambda: app_engine
+    app.dependency_overrides[sms_provider] = lambda: sms
+    with TestClient(app) as client:
+        yield World(
+            client=client,
+            sms=sms,
+            app_engine=app_engine,
+            owner_engine=owner_engine,
+            tenant_id=tenant_id,
+            tenant_code=code,
+            site_id=site_id,
+            gate_id=gates[0],
+            other_gate_id=gates[1],
+            guard=add_guard(owner_engine, tenant_id, site_id),
+            admin_id=admin.id,
+        )
+    app.dependency_overrides.clear()

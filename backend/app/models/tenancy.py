@@ -14,12 +14,16 @@ class Tenant(Base):
     __tablename__ = "tenants"
     __table_args__ = (
         CheckConstraint("status IN ('active', 'suspended')", name="tenants_status_check"),
+        CheckConstraint("code ~ '^[a-z0-9-]{3,20}$'", name="tenants_code_check"),
+        UniqueConstraint("code", name="tenants_code_key"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
     name: Mapped[str] = mapped_column(Text)
+    # What a guard types to sign in; app.db.resolve_tenant_code turns it into the id.
+    code: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default=text("'active'"))
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=text("now()")

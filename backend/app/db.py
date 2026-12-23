@@ -15,7 +15,21 @@ from app.settings import get_settings
 def get_engine() -> Engine:
     """Engine for the restricted app role (DATABASE_URL), created on first use."""
     url = get_settings().database_url.get_secret_value()
-    return create_engine(url, pool_pre_ping=True)
+    # hide_parameters keeps mobiles and hashes out of database error messages.
+    return create_engine(url, pool_pre_ping=True, hide_parameters=True)
+
+
+def resolve_tenant_code(code: str, *, engine: Engine | None = None) -> uuid.UUID | None:
+    """Turn an active tenant's code into its id, or None (docs/decisions/0007).
+
+    The one read outside tenant_session: at login there is no tenant yet. The database
+    function returns the id and nothing else.
+    """
+    with (engine or get_engine()).begin() as conn:
+        tenant_id = conn.execute(
+            text("SELECT tenant_id_for_code(:code)"), {"code": code}
+        ).scalar_one()
+    return tenant_id if isinstance(tenant_id, uuid.UUID) else None
 
 
 @contextmanager
