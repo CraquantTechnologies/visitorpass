@@ -60,7 +60,7 @@ Every table carries `tenant_id`. Isolation is enforced twice: the API sets the t
 
 | Table | Holds | Notes |
 | --- | --- | --- |
-| `tenants` | client company, plan, retention days, OTP policy, guard session length, feature flags | settings in one JSON column; flags default off |
+| `tenants` | client company, sign-in code, plan, retention days, OTP policy, guard session length, feature flags | settings in one JSON column; flags default off |
 | `sites`, `gates` | factory or office, and its gates | a tenant has one or more sites |
 | `users` | guards and admins: role, name, site, registered mobile, PIN hash, active | PIN hashed with argon2; lockout after 5 wrong tries |
 | `hosts` | name, mobile, email, department, active | optional on a visit |
@@ -160,7 +160,7 @@ The audit trail is a Phase 1 feature because it is what lets a client check ever
 | Admin data | `host.created`, `host.updated`, `host.disabled`, `user.created`, `user.disabled`, `settings.changed` |
 | Data handling | `export.csv` (who and row count), `photo.viewed`, `purge.run` (counts), `audit.verified` |
 
-Added events: `shift.started`, `shift.ended` (with how it ended), `approval.link_resent`, `approval.approved_for_later`, `visit.cancelled`, `visit.expired`, `auth.backup_code_issued`, `auth.pin_reset`, `device.revoked`. `settings.changed` carries the old and new value of every OTP setting.
+Added events: `shift.started`, `shift.ended` (with how it ended), `approval.link_resent`, `approval.approved_for_later`, `visit.cancelled`, `visit.expired`, `auth.backup_code_issued`, `auth.pin_reset`, `auth.pin_changed`, `device.revoked`, `tenant.created`, `site.created`, `gate.created`. `settings.changed` carries the old and new value of every OTP setting.
 
 **Admin screen**
 
@@ -203,7 +203,8 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 - `GET /visitors?mobile=` returns the profiles for a mobile; `POST /visits` takes a profile ID or a new person.
 - `POST /visits/{id}/resend-link` and `POST /visits/{id}/cancel`.
 - The host decision accepts `approve_from` (a later time) as well as approve and reject.
-- `GET /admin/reports/approvals` (per guard and per host, filterable by date and site) and `GET /admin/reports/overrides`; `GET` and `DELETE /admin/users/{id}/devices` list and revoke a guard’s devices.
+- `GET /admin/reports/approvals` (per guard and per host, filterable by date and site) and `GET /admin/reports/overrides`; `GET /admin/devices` and `POST /admin/devices/{id}/revoke` list devices and revoke one for the whole tenant.
+- `POST /auth/change-pin` replaces a temporary PIN. See decision 0007 for guard sign-in.
 - OTP at check-out applies when the client policy requires it. Every status change is a conditional update.
 
 **Who may do what**
@@ -272,7 +273,7 @@ The client is the data fiduciary and Craquant is its processor. The contract sho
 - HTTPS only, HSTS, strict CORS to the app's own origin, and security headers on the frontend.
 - Photos are uploaded through the API, stored in a private container, and read only through signed links that expire in minutes.
 - Secrets in Key Vault; database and blob storage encrypted at rest by Azure; backups encrypted.
-- Admin sign-in is a password plus an authenticator code. Guard sessions last as long as the client sets (default 6 hours) and end at shift sign-out. An admin can revoke a guard’s device or issue a backup code.
+- Admin sign-in is a password plus an authenticator code. Guard sessions last 6 hours (one setting for all clients for now; per client later) and end at sign-out. An admin can revoke a guard’s device or issue a backup code.
 
 **DPDP obligations and how the product meets them**
 

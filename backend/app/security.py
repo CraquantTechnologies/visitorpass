@@ -1,0 +1,164 @@
+"""PIN hashing, keyed digests, one-time codes and signed tokens (docs/decisions/0007).
+
+Nothing here logs. Never put a PIN, OTP, backup code or token in a log line or an exception.
+"""
+
+import hashlib
+import hmac
+import secrets
+import uuid
+from datetime import UTC, datetime, timedelta
+from functools import lru_cache
+from typing import Annotated, Literal
+
+import jwt
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+
+from app.settings import get_settings
+
+# No 0, O, 1, I or L, which look alike when read out or written down.
+BACKUP_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+BACKUP_CODE_LENGTH = 10
+
+_ALGORITHM = "HS256"
+_ISSUER = "visitorpass"
+_hasher = PasswordHasher()
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+# PINs
+
+
+def new_pin() -> str:
+    return f"{secrets.randbelow(10**6):06d}"
+
+
+def hash_pin(pin: str) -> str:
+    return _hasher.hash(pin)
+
+
+@lru_cache
+def _dummy_hash() -> str:
+    return _hasher.hash(secrets.token_hex(16))
+
+
+def verify_pin(pin_hash: str | None, pin: str) -> bool:
+    """Check a PIN. With no hash, do the same work anyway, so timing does not tell."""
+    try:
+        _hasher.verify(pin_hash or _dummy_hash(), pin)
+    except VerifyMismatchError:
+        return False
+    return pin_hash is not None
+
+
+# One-time codes, stored only as an HMAC
+
+
+def _keyed_digest(*parts: str) -> bytes:
+    key = get_settings().otp_hmac_key.get_secret_value().encode()
+    return hmac.new(key, "\x1f".join(parts).encode(), hashlib.sha256).digest()
+
+
+def new_otp() -> str:
+    return f"{secrets.randbelow(10**6):06d}"
+
+
+def otp_digest(challenge_id: uuid.UUID, code: str) -> bytes:
+    return _keyed_digest("otp", str(challenge_id), code)
+
+
+def new_backup_code() -> str:
+    """A code in display form, for example K7M2-9QXD-4F."""
+    raw = "".join(secrets.choice(BACKUP_CODE_ALPHABET) for _ in range(BACKUP_CODE_LENGTH))
+    return "-".join(raw[i : i + 4] for i in range(0, len(raw), 4))
+
+
+def backup_code_digest(tenant_id: uuid.UUID, user_id: uuid.UUID, code: str) -> bytes:
+    """Digest of a code as typed: case, spaces and hyphens do not matter."""
+    normalised = code.upper().replace("-", "").replace(" ", "")
+    return _keyed_digest("backup_code", str(tenant_id), str(user_id), normalised)
+
+
+def digests_match(a: bytes, b: bytes) -> bool:
+    return hmac.compare_digest(a, b)
+
+
+def token_hash(token: str) -> bytes:
+    """Refresh tokens hold 122 random bits, so a plain hash is enough to store them safely."""
+    return hashlib.sha256(token.encode()).digest()
+
+
+# Tokens. The tenant always comes from one of these, never from a request field.
+
+Scope = Literal["full", "pin_change"]
+
+
+class PendingClaims(BaseModel):
+    """PIN accepted; good only for sending and checking the OTP."""
+
+    typ: Literal["pending"] = "pending"
+    tenant_id: uuid.UUID
+    user_id: uuid.UUID
+    device_uid: uuid.UUID
+
+
+class AccessClaims(BaseModel):
+    typ: Literal["access"] = "access"
+    tenant_id: uuid.UUID
+    user_id: uuid.UUID
+    role: Literal["guard", "admin"]
+    # pin_change allows only changing the PIN and signing out.
+    scope: Scope = "full"
+    family_id: uuid.UUID | None = None
+
+
+class RefreshClaims(BaseModel):
+    typ: Literal["refresh"] = "refresh"
+    tenant_id: uuid.UUID
+    user_id: uuid.UUID
+    jti: uuid.UUID
+
+
+Claims = PendingClaims | AccessClaims | RefreshClaims
+_claims_adapter: TypeAdapter[Claims] = TypeAdapter(Annotated[Claims, Field(discriminator="typ")])
+
+
+def encode_token(claims: Claims, expires_at: datetime) -> str:
+    payload = claims.model_dump(mode="json")
+    payload |= {"iss": _ISSUER, "iat": utcnow(), "exp": expires_at}
+    key = get_settings().jwt_secret.get_secret_value()
+    return jwt.encode(payload, key, algorithm=_ALGORITHM)
+
+
+def decode_token[C: (PendingClaims, AccessClaims, RefreshClaims)](
+    kind: type[C], token: str
+) -> C | None:
+    """Return the claims if the token is genuine, unexpired and of this kind."""
+    try:
+        payload = jwt.decode(
+            token,
+            get_settings().jwt_secret.get_secret_value(),
+            algorithms=[_ALGORITHM],
+            issuer=_ISSUER,
+            options={"require": ["exp", "iat", "iss"]},
+        )
+        claims = _claims_adapter.validate_python(payload)
+    except (jwt.InvalidTokenError, ValidationError):
+        return None
+    return claims if isinstance(claims, kind) else None
+
+
+def new_pending_token(claims: PendingClaims) -> str:
+    minutes = get_settings().pending_token_minutes
+    return encode_token(claims, utcnow() + timedelta(minutes=minutes))
+
+
+def new_access_token(claims: AccessClaims, *, session_ends: datetime | None = None) -> str:
+    """An access token never outlives its session."""
+    expires_at = utcnow() + timedelta(minutes=get_settings().access_token_minutes)
+    return encode_token(claims, min(expires_at, session_ends or expires_at))

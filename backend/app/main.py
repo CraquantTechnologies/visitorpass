@@ -3,8 +3,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
-from app.routes import health
+from app.errors import install_error_handlers
+from app.routes import admin, auth, health, shifts
 from app.settings import get_settings
+
+API_PREFIX = "/api/v1"
 
 
 @asynccontextmanager
@@ -15,4 +18,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="VisitorPass API", lifespan=lifespan)
+install_error_handlers(app)
 app.include_router(health.router)
+for module in (auth, shifts, admin):
+    app.include_router(module.router, prefix=API_PREFIX)
