@@ -44,7 +44,7 @@ hosts before the admin screens. Visits are saved without a host until then.
 - If Android closes the browser while the camera is open, or the page is reloaded, the entry is
   lost and starts again, because nothing personal is stored on the phone.
 - If that happens after a check-in whose reply was lost, the key is lost too, so entering the
-  visitor again makes a second visit.
+  visitor again makes a second visit. (No longer at the same site: decision 0011.)
 - The guard is told to check whether an entry was saved, but the on-site list to check it in comes
   with slice 3c.
 - The 2 sends and 60 seconds are repeated in the app. If the server's values change, the button

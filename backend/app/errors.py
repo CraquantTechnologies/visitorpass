@@ -1,10 +1,12 @@
 """One JSON problem format for every error, with a stable code the frontend translates."""
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic_core import to_jsonable_python
 from starlette.exceptions import HTTPException
 
 _NO_STORE = {"Cache-Control": "no-store"}
@@ -20,6 +22,8 @@ class Refusal:
 
     status: int
     code: str
+    # Extra fields for the reply. It can say when and where, so never log it.
+    details: Mapping[str, object] | None = field(default=None, repr=False, compare=False)
 
 
 class ApiError(Exception):
@@ -46,7 +50,8 @@ def _problem(status: int, code: str, **extra: object) -> JSONResponse:
 
 async def _api_error(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, ApiError)  # noqa: S101
-    return _problem(exc.refusal.status, exc.refusal.code)
+    details = to_jsonable_python(dict(exc.refusal.details or {}))
+    return _problem(exc.refusal.status, exc.refusal.code, **details)
 
 
 async def _http_error(_: Request, exc: Exception) -> JSONResponse:

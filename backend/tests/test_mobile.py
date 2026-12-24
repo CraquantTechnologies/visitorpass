@@ -5,7 +5,14 @@ from pathlib import Path
 import pytest
 
 import app
-from app.mobile import DEFAULT_COUNTRY_CODES, CountryCodeError, MobileError, normalise_mobile
+from app.mobile import (
+    DEFAULT_COUNTRY_CODES,
+    CountryCodeError,
+    MobileError,
+    last_digits,
+    matches_mobile,
+    normalise_mobile,
+)
 
 INDIA = DEFAULT_COUNTRY_CODES
 MIXED = ("+91", "+971", "+1")
@@ -70,6 +77,35 @@ def test_a_number_without_a_code_takes_the_first_one() -> None:
 def test_the_longest_matching_code_wins() -> None:
     # Only the +91 rule checks the first digit, so this shows which code was picked.
     assert normalise_mobile("+9112345678", ("+91", "+911")) == "+9112345678"
+
+
+@pytest.mark.parametrize(
+    ("typed", "stored", "same"),
+    [
+        *((typed, "+919876543210", True) for typed in ("98765 43210", "09876543210")),
+        *((typed, "+919876543210", True) for typed in ("919876543210", "+91 98765-43210")),
+        ("501234567", "+971501234567", True),
+        ("+971501234567", "+971501234567", True),
+        ("4155550100", "+14155550100", True),
+        # A digit is missing, or the code is another one.
+        ("876543210", "+919876543210", False),
+        ("71501234567", "+971501234567", False),
+        ("+19876543210", "+919876543210", False),
+        ("9876543211", "+919876543210", False),
+    ],
+)
+def test_a_stored_number_is_found_whatever_codes_are_allowed(
+    typed: str, stored: str, same: bool
+) -> None:
+    assert matches_mobile(typed, stored) is same
+    if same:
+        assert stored.endswith(last_digits(typed))
+
+
+@pytest.mark.parametrize("typed", ["", "+", "abc", "1234"])
+def test_too_little_to_search_for(typed: str) -> None:
+    with pytest.raises(MobileError):
+        last_digits(typed)
 
 
 def test_nothing_else_hardcodes_the_indian_code() -> None:

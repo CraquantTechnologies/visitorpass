@@ -167,6 +167,16 @@ export default {
   'error.visitor_otp_too_many_attempts': 'Too many wrong tries. Send a new OTP.',
   'error.visitor_sms_unavailable': 'The OTP could not be sent. Try again.',
 
+  // Codes from check-out
+  'error.already_checked_in': 'This visitor is already inside. Check them out first.',
+  'error.country_code_needed':
+    'This number fits more than one visitor. Type it again with + and the country code.',
+  'error.no_open_visit': 'No visitor with this number is inside.',
+  'error.photo_not_found': 'The photo of this visitor could not be found.',
+  'error.photo_required': 'Take a new photo of the visitor first.',
+  'error.visit_not_found': 'This visit was not found.',
+  'error.visit_not_open': 'This visit is already closed.',
+
   // Found by the app itself
   'error.current_pin_wrong': 'The current PIN is wrong.',
   'error.network_error': 'No network. Check the internet connection and try again.',

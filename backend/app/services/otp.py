@@ -13,6 +13,7 @@ from app.settings import get_settings
 
 GUARD_LOGIN = "guard_login"
 VISITOR_CHECK_IN = "visitor_check_in"
+VISITOR_CHECK_OUT = "visitor_check_out"
 
 # Namespaces for pg_advisory_xact_lock; always taken in this order.
 _MOBILE_LOCK = 0x4F54504D  # "OTPM"
@@ -35,11 +36,12 @@ def issue_otp(
     now: datetime,
     *,
     visitor_mobile: str | None = None,
+    visitor_purpose: str = VISITOR_CHECK_IN,
 ) -> OtpMessage | None:
     """Store a new challenge, or return None if a send limit is reached.
 
-    It goes to the guard signing in or, with visitor_mobile, to a visitor. The two have
-    separate limits.
+    It goes to the guard signing in or, with visitor_mobile, to a visitor. Each
+    purpose has its own limits, so a busy entry cannot block an exit or a guard's sign-in.
 
     The limits count rows, one per send. The advisory locks stop parallel requests, which may
     be for different guards on one phone, from all passing the count together.
@@ -51,7 +53,7 @@ def issue_otp(
         mobile_limit = settings.otp_sends_per_mobile_per_hour
         device_limit = settings.otp_sends_per_device_per_hour
     else:
-        purpose, mobile = VISITOR_CHECK_IN, visitor_mobile
+        purpose, mobile = visitor_purpose, visitor_mobile
         mobile_limit = settings.visitor_otp_sends_per_mobile_per_hour
         device_limit = settings.visitor_otp_sends_per_device_per_hour
     for namespace, value in ((_MOBILE_LOCK, mobile), (_DEVICE_LOCK, str(device_uid))):

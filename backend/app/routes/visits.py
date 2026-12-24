@@ -5,19 +5,18 @@ import re
 import uuid
 from typing import Annotated, Literal, Self
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends
 from pydantic import AfterValidator, BaseModel, Field, SecretStr, model_validator
 
 from app.errors import unwrap
 from app.routes.deps import EngineDep, Guard, no_store
-from app.routes.fields import LongText, Mobile, ShortText, Token
+from app.routes.fields import IdempotencyKey, LongText, Mobile, ShortText, Token
 from app.security import request_digest
 from app.services import visits
 
 router = APIRouter(tags=["visits"], dependencies=[Depends(no_store)])
 
 VisitorType = Literal["visitor", "vendor", "contractor", "delivery", "interview", "other"]
-IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_-]{8,64}$")]
 
 
 def _id_last4(value: SecretStr) -> SecretStr:

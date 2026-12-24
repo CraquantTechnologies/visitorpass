@@ -66,7 +66,7 @@ Every table carries `tenant_id`. Isolation is enforced twice: the API sets the t
 | `hosts` | name, mobile, email, department, active | optional on a visit |
 | `visitors` | visitor profiles: one or more per tenant and mobile, each with name, company, last visit | not unique on (`tenant_id`, `mobile`): several people can share a mobile, and the guard picks a profile or adds a new person |
 | `visits` | the core record, see below | one row per entry |
-| `otp_challenges` | purpose (guard sign-in or visitor check-in), mobile, HMAC of the code, expiry, attempts, verified time, override reason and note, used time | 5-minute expiry, 3 attempts, code never stored in clear |
+| `otp_challenges` | purpose (guard sign-in, visitor check-in or visitor check-out), mobile, HMAC of the code, expiry, attempts, verified time, override reason and note, used time | 5-minute expiry, 3 attempts, code never stored in clear |
 | `sms_log` | template, provider, provider message ID, delivery status | drives billing and the delivery report |
 | `audit_events` | append-only event trail | see Audit trail |
 
@@ -77,19 +77,20 @@ Also stored: `shifts` (guard, gate, start, end, how it ended), `guard_devices` (
 - Who and where: `visitor_id`, `visitor_name` and `visitor_company` (a snapshot stored on the visit, so history is never overwritten), `site_id`, `gate_id`, `shift_id`, `visitor_type` (`visitor`, `vendor`, `contractor`, `delivery`, `interview` or `other`; checked by the app, not the database), `purpose`, `host_id` (nullable)
 - Status: `pending_approval`, `approved`, `checked_in`, `checked_out`, `rejected`, `cancelled`, `expired` (transitions are in the table below; only `checked_in` counts as on site)
 - Approval: `approval_method` (`none`, `guard_phone`, `guard_in_person`, `guard_other`, `host_link`), `approved_by`, `approved_at`, `approval_note`, `not_before` (set when the host approves from a later time), `approval_expires_at`. Only `approval_method` exists so far; the others come with the approval step
-- Verification: `otp_status_in` and `otp_status_out`, each one of `verified`, `overridden`, `failed`, `not_required`; `otp_verified_at`, `otp_override_reason`, `otp_override_note`
-- Evidence: `photo_path` in blob storage, `id_type` and `id_last4` (both nullable), `consent_version`, `consent_at`
-- Movement: `check_in_at`, `check_out_at`, `check_out_by`, `check_out_method` (`mobile_lookup`, `force_out`), `force_out_reason`
+- Verification: `otp_status_in` and `otp_status_out`, each one of `verified`, `overridden`, `failed`, `not_required`; `otp_verified_at`, `otp_override_reason`, `otp_override_note` for the entry, and `otp_out_verified_at`, `otp_out_override_reason`, `otp_out_override_note` for the exit
+- Evidence: `photo_path` in blob storage, `photo_out_path` (only after an override at check-out), `id_type` and `id_last4` (both nullable), `consent_version`, `consent_at`
+- Movement: `check_in_at`, `check_out_at`, `check_out_by`, `check_out_gate_id`, `check_out_shift_id`, `check_out_method` (`mobile_lookup`, `force_out`), `force_out_reason` (`left_unseen`, `otp_not_possible`, `duplicate_entry`, `other`), `force_out_note` (required for `other`)
 
 **Indexes**
 
 - (`tenant_id`, `check_in_at` descending) for the register
 - a partial index on `status = 'checked_in'` for the on-site list
+- a unique partial index on (`tenant_id`, `site_id`, `visitor_id`) where `status = 'checked_in'`: one open visit per visitor and site (decision 0011)
 - (`tenant_id`, `mobile`) on `visitors` for check-out lookup
 
 **Privacy choices**
 
-- Mobile is stored as given because check-out lookup and SMS need it; the UI masks it for guards except at the moment of lookup.
+- Mobile is stored as given because check-out lookup and SMS need it; the API never returns it to a guard.
 - Full ID numbers are never stored. Photos are stored privately in blob storage and served through short-lived signed links.
 - A nightly job deletes visits, photos and visitor rows older than the tenant's retention period, and logs the purge in the audit trail.
 
@@ -121,7 +122,8 @@ A wrong code sends the guard to Resend; only after two sends can he override, an
 2. Approval has three paths: none needed; the guard approves and records the method (phone, in person, other) and a note; or the guard sends the host an SMS link and the visit waits as `pending_approval`. The guard can resend the link while the request is pending. On the link the host can approve now, approve from a later time (for example in 30 minutes or 1 hour), or reject. A later-time approval makes the visit `approved` with a not-before time; the guard checks the visitor in once that time arrives, or earlier with a recorded note, and can cancel the visit. The system does not tell the visitor; the guard does.
 3. The visit becomes `checked_in` and the guard's screen shows the pass summary (visit ID, name, host, time). Only `checked_in` counts as on site. A QR or printed pass is a later module.
 4. If the host rejects, the visit becomes `rejected` and the guard sees it on the pending list. A host request with no answer becomes `expired` after the time the client sets.
-5. At the exit the guard types the visitor's mobile and sees a confirm card: photo, name, company, host and check-in time. If several visits are open the guard picks one, and can search by visit ID or name. Where the client requires OTP at check-out, the visitor enters an OTP first. The visit becomes `checked_out` through a conditional update, so a second check-out of the same visit fails. If a visitor left unseen or cannot receive the OTP, a guard or an admin can force the visit out, always with a reason.
+5. At the exit the guard types the visitor's mobile and sees a confirm card: photo, name, company, host and check-in time. If several people with that mobile are inside, the guard picks one. Any gate of the site will do; the exit gate and shift are stored. Where the client requires OTP at check-out, the visitor enters an OTP first; an override also needs a new photo. The visit becomes `checked_out` through a conditional update, so a second check-out of the same visit fails. If a visitor left unseen or cannot receive the OTP, a guard or an admin can force the visit out, always with a reason.
+6. A visitor who is inside a site cannot be checked in there again until that visit is closed. They may be inside two sites of one client, and a guard sees and closes visits at their own site only. See decision 0011.
 
 | Status | Meaning | Next |
 | --- | --- | --- |
@@ -175,19 +177,20 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | --- | --- | --- | --- |
 | Auth | `POST /auth/login` | guard, admin | user code + PIN + device ID, then an OTP step for guards; returns short-lived access token and refresh token |
 | Auth | `POST /auth/refresh`, `POST /auth/logout` | any | rotate or revoke the session |
-| OTP | `POST /otp/send` | guard | send OTP to a mobile; rate limited |
+| OTP | `POST /otp/send` | guard | send OTP to a mobile; rate limited. All three OTP calls take a `purpose`, `check_in` (default) or `check_out`; for check-out the visitor must be inside |
 | OTP | `POST /otp/verify` | guard | check code; returns a 15-minute `otp_token` bound to that mobile |
 | OTP | `POST /otp/override` | guard | reason code + note; returns an `otp_token` flagged as overridden |
-| Visitor | `POST /visitors/lookup` | guard | profiles for a mobile. Where OTP is required it needs a valid `otp_token`, and company is shown only after a verified OTP, not after an override. Names only where OTP is off. The mobile is in the body because access logs print URLs |
+| Visitor | `POST /visitors/lookup` | guard | profiles for a mobile. Where OTP is required it needs a valid `otp_token`, and company is shown only after a verified OTP, not after an override. Names only where OTP is off. Each profile says whether that person is already inside this site, since when and at which gate. The mobile is in the body because access logs print URLs |
 | Visit | `POST /photos` | guard | upload the compressed JPEG (500 KB at most); returns a token for one visit, valid 1 hour |
-| Visit | `POST /visits` | guard | create the visit from the photo token, the `otp_token` where required, and the form; needs an open shift; returns `checked_in` or, once approval is built, `pending_approval` |
+| Visit | `POST /visits` | guard | create the visit from the photo token, the `otp_token` where required, and the form; needs an open shift; 409 `already_checked_in` if the visitor is inside this site; returns `checked_in` or, once approval is built, `pending_approval` |
 | Approval | `POST /visits/{id}/approve` | guard | record method (`guard_phone`, `guard_in_person`, `guard_other`) and note |
 | Approval | `POST /visits/{id}/send-approval-link` | guard | SMS the host a single-use link |
 | Approval | `POST /visits/{id}/check-in` | guard | complete entry after approval |
-| Gate | `GET /visits/on-site` | guard, admin | everyone currently inside |
-| Check-out | `POST /checkout/lookup` | guard | open visits for a mobile number |
-| Check-out | `POST /visits/{id}/check-out` | guard | close the visit |
-| Check-out | `POST /visits/{id}/force-out` | guard, admin | close with a reason when the visitor left unseen |
+| Gate | `GET /visits/on-site` | guard, admin | everyone currently inside; for a guard, at their own site. Name, company, type, entry gate and time, never the mobile. Cursor pages. The admin's part comes with admin sign-in |
+| Check-out | `POST /checkout/lookup` | guard | the confirm cards of a mobile's open visits at the guard's site; needs an `otp_token` where OTP at check-out is on |
+| Check-out | `GET /visits/{id}/photo` | guard | the entry photo for the card; open visits at the guard's own site only (audited) |
+| Check-out | `POST /visits/{id}/check-out` | guard | close the visit, with the visitor's mobile, the `otp_token` where required, and a new photo after an override; needs an open shift |
+| Check-out | `POST /visits/{id}/force-out` | guard, admin | close with a reason code, and a note for `other`; no OTP. The admin's part comes with admin sign-in |
 | Host link | `GET /a/{token}`, `POST /a/{token}/decision` | host (no login) | view the request, approve or reject with a note; single use, expires |
 | Admin | `GET /admin/dashboard` | admin | counts and hourly chart |
 | Admin | `GET /admin/visits`, `GET /admin/visits/export.csv`, `GET /admin/visits/{id}` | admin | register, filters, export, detail with timeline |
@@ -222,12 +225,12 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | Start and end a shift | yes | no | no | no |
 | Register, reports, audit log, exports, settings | no | yes | no | no |
 | Hosts, guards, backup codes, PIN resets, devices | no | yes | no | no |
-| View a photo (audited) | no | yes | no | no |
+| View a photo (audited) | open visits at own site only | yes | no | no |
 | Purge, chain verification and anchoring, expire stale requests | no | no | no | yes |
 
 **Conventions**
 
-- `POST /visits` takes an `Idempotency-Key` header so a retry on a weak connection never creates a duplicate visit. The same key with another body is refused with 409.
+- `POST /visits`, check-out and force-out take an `Idempotency-Key` header, so a retry on a weak connection never repeats them. The same key with another body is refused with 409.
 - Mobiles are normalised to E.164 on input (for example +919876543210). A number typed without a country code takes the first of the client's allowed codes; a code that is not allowed is refused. Errors use one JSON problem format with a stable `code` the frontend translates.
 - Lists use cursor pagination. Rate limits apply per mobile, per device and per tenant, tightest on `/otp/send`.
 - Host links carry a random 128-bit token, are stored hashed, work once, and expire after 2 hours (setting).
@@ -305,9 +308,9 @@ The React 18 and Vite frontend is kept. The Node and Express backend in the prot
 | Routes | Hide later-module routes (Scan, E-Pass, Pre-register, Kiosk, SOS, Blacklist, Outbox) behind feature flags that default off; code stays in the repository |
 | Walk-in form | Order: mobile, OTP (when required), profile pick or new person, consent and photo, details, approval choice (with the approval step). ID fields optional (type and last 4). The host picker comes with step 4 or 5 (decision 0010). Approval choice: no host, guard approves with a method and note, or send host link, with resend while pending |
 | OTP override | Only where OTP is required: after two sends or 60 seconds, show Override with reason codes and a note; photo becomes mandatory |
-| Check-out | New screen: type mobile, see the confirm card, pick the visit if several are open, search by visit ID or name; an OTP step where the client requires it. Force out with a reason is available to guards and admins |
+| Check-out | New screen: type mobile, see the confirm card, pick the visit if several are open; an OTP step where the client requires it. Force out with a reason is available to guards and admins |
 | Host approval | Public route `/a/:token`, no login, mobile-first, one decision per link |
-| On-site list and approvals | Keep `usePoll` (about every 5 seconds); no websockets in Phase 1 |
+| On-site list and approvals | Refresh every 30 seconds while open, with a refresh button; filter by name only, no search by visit ID; no websockets in Phase 1 |
 | Admin audit | Extend the existing screen: filters, visit timeline, CSV export, integrity verify |
 | Settings | OTP at check-in and check-out, override allowed, guard session length, approval expiry, retention days, language, grievance email, override reasons. SMS provider and keys are internal to Craquant, not tenant-editable |
 | Language | English and Hindi switch; rewrite `hi.js` in modern Hinglish (the wording in the screen reference); API error codes map to translation keys |

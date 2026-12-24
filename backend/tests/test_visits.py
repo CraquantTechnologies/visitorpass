@@ -162,6 +162,7 @@ def test_photo_works_once_for_its_own_guard_until_it_expires(entry: Entry) -> No
     colleague = Entry.begin(world, world.add_guard())
     assert outcome(colleague.visit(photo_token=photo)) == (409, "photo_invalid")
     assert entry.visit(photo_token=photo).status_code == 201
+    entry.everyone_leaves()
     assert outcome(entry.visit(photo_token=photo)) == (409, "photo_invalid")
     assert outcome(entry.visit(photo_token=str(uuid.uuid4()))) == (409, "photo_invalid")
 
@@ -243,6 +244,7 @@ def test_tenant_in_the_body_is_ignored(entry: Entry) -> None:
 def test_profiles_are_reused_and_visits_keep_their_snapshot(entry: Entry) -> None:
     first = entry.visit().json()
     # The same mobile and name is the same person; the company is brought up to date.
+    entry.everyone_leaves()
     again = entry.visit(visitor_name="meera nair", visitor_company="New Co").json()
     assert again["visitor_id"] == first["visitor_id"]
     # Someone else with the same mobile is a new profile.
@@ -255,6 +257,7 @@ def test_profiles_are_reused_and_visits_keep_their_snapshot(entry: Entry) -> Non
         ("meera nair", "New Co"),
         ("Anil Nair", None),
     ]
+    entry.everyone_leaves()
     chosen = entry.visit(visitor_id=first["visitor_id"], visitor_name="M. Nair").json()
     assert chosen["visitor_id"] == first["visitor_id"]
     profiles = entry.world.rows("SELECT name, company FROM visitors ORDER BY name")
@@ -270,29 +273,32 @@ def test_a_profile_of_another_mobile_is_refused(entry: Entry) -> None:
 def test_lookup_without_otp_gives_names_only(entry: Entry) -> None:
     assert entry.lookup().json() == {"visitors": []}
     visitor_id = entry.visit().json()["visitor_id"]
+    entry.everyone_leaves()
     typed = entry.mobile.removeprefix("+91")
     assert entry.lookup(mobile=typed).json() == {
-        "visitors": [{"id": visitor_id, "name": "Meera Nair", "company": None}]
+        "visitors": [{"id": visitor_id, "name": "Meera Nair", "company": None, "inside": None}]
     }
     assert entry.lookup(mobile=new_mobile()).json() == {"visitors": []}
 
 
 def test_lookup_with_otp_required(entry: Entry) -> None:
     visitor_id = entry.visit().json()["visitor_id"]
+    entry.everyone_leaves()
     entry.world.set("otp_at_check_in", "true")
     assert outcome(entry.lookup()) == (403, "otp_required")
     assert outcome(entry.lookup("nonsense")) == (403, "otp_token_invalid")
     token = entry.otp_token()
     assert outcome(entry.lookup(token, mobile=new_mobile())) == (403, "otp_token_invalid")
-    expected = [{"id": visitor_id, "name": "Meera Nair", "company": "Nair Tools"}]
+    expected = [{"id": visitor_id, "name": "Meera Nair", "company": "Nair Tools", "inside": None}]
     assert entry.lookup(token).json()["visitors"] == expected
     # Looking up does not use the token.
     assert entry.visit(otp_token=token).status_code == 201
+    entry.everyone_leaves()
     entry.send()
     entry.send()
     overridden = entry.override().json()["otp_token"]
     # An override does not prove the mobile, so it gives names only.
-    names_only = [{"id": visitor_id, "name": "Meera Nair", "company": None}]
+    names_only = [{"id": visitor_id, "name": "Meera Nair", "company": None, "inside": None}]
     assert entry.lookup(overridden).json()["visitors"] == names_only
 
 

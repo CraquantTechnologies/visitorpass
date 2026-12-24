@@ -61,6 +61,7 @@ def test_visitor_entry_logs_nothing_personal(
     tokens = [entry.verify(codes[0]).json()["otp_token"]]
     entry.lookup(tokens[0])
     assert entry.visit(otp_token=tokens[0]).status_code == 201
+    entry.everyone_leaves()
     world.sms.fail = True
     entry.send()
     entry.send()

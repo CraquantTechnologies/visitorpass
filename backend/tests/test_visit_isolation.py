@@ -18,7 +18,12 @@ UPDATABLE = {
     "hosts": set(),
     "visitors": {"company", "last_visit_at"},
     "photo_uploads": {"used_at"},
-    "visits": set(),
+    "visits": {
+        *("status", "otp_status_out", "otp_out_verified_at", "otp_out_override_reason"),
+        *("otp_out_override_note", "photo_out_path", "check_out_at", "check_out_by"),
+        *("check_out_gate_id", "check_out_shift_id", "check_out_method", "force_out_reason"),
+        "force_out_note",
+    },
     "idempotency_keys": set(),
 }
 
@@ -142,6 +147,23 @@ def test_another_tenants_photo_token_profile_and_otp_are_refused(
     assert outcome(entry.visit(otp_token=foreign.otp_token())) == (403, "otp_token_invalid")
 
 
+def test_another_tenants_visits_cannot_be_seen_or_closed(entry: Entry, foreign: Entry) -> None:
+    mine, theirs = entry.visit().json()["id"], foreign.visit().json()["id"]
+    assert [v["visit_id"] for v in foreign.find_open().json()["visits"]] == [theirs]
+    assert [v["visit_id"] for v in entry.find_open().json()["visits"]] == [mine]
+    listed = entry.world.get("/visits/on-site", foreign.token).json()
+    assert [v["visit_id"] for v in listed["visits"]] == [theirs]
+    for response in (
+        foreign.check_out(mine),
+        foreign.force_out(mine),
+        entry.world.get(f"/visits/{mine}/photo", foreign.token),
+    ):
+        assert outcome(response) == (404, "visit_not_found")
+    # Both are still inside, each at their own client.
+    assert entry.check_out(mine).status_code == 200
+    assert foreign.check_out(theirs).status_code == 200
+
+
 def test_the_policy_of_one_tenant_does_not_touch_another(entry: Entry, foreign: Entry) -> None:
     entry.world.set("otp_at_check_in", "true")
     assert foreign.visit().json()["otp_status_in"] == "not_required"
@@ -159,8 +181,12 @@ def test_a_guard_id_from_another_tenant_gets_nothing(entry: Entry, tenant_b: Ten
 
 def test_a_visit_cannot_reference_another_tenants_row(filled: Entry, foreign: Entry) -> None:
     theirs = foreign.visit().json()
+    # Closed, so that the copies do not break the rule of one open visit first.
+    filled.everyone_leaves()
     columns = [c for c in _columns(filled.world, "visits") if c not in ("id", "photo_path")]
-    for column in ("visitor_id", "site_id", "gate_id", "shift_id"):
+    theirs |= {"check_out_gate_id": theirs["gate_id"], "check_out_shift_id": theirs["shift_id"]}
+    exits = ("check_out_gate_id", "check_out_shift_id")
+    for column in ("visitor_id", "site_id", "gate_id", "shift_id", *exits):
         picked = ", ".join(":theirs" if c == column else c for c in columns)
         with pytest.raises(IntegrityError, match=f"visits_{column.removesuffix('_id')}_fkey"):
             filled.world.rows(
