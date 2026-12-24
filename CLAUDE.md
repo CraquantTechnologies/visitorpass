@@ -24,9 +24,14 @@ Source of truth: `docs/design.md` (design) and `docs/decisions/` (one short file
 8. No secrets in git. Config comes from environment variables; `.env.example` holds fake values only.
 9. Every feature ships with tests. Tests run against a real PostgreSQL, not a mock.
 
+## Frontend rules
+- No hard-coded user-visible text in components. Every text is in `src/i18n/en.js` and `src/i18n/hi.js`, with the same keys. A new backend error code needs a message in both.
+- Never put tokens, PINs, OTPs or backup codes in the console, a URL or an error message.
+- One token refresh at a time (decision 0008). Signed-in calls go through `sendSignedIn` in `src/api/session.js`; never call `/auth/refresh` from anywhere else.
+
 ## Commands
 - `make setup`: install everything. `make dev`: run database, backend and frontend.
-- `make test`, `make lint`, `make migrate`.
+- `make test`, `make test-frontend`, `make lint`, `make migrate`.
 Use these instead of ad hoc commands.
 
 ## Working agreement

@@ -46,6 +46,13 @@ def lock_guard(
     return session.scalars(query).one_or_none()
 
 
+def find_guard(session: Session, user_id: uuid.UUID) -> User | None:
+    """Load a guard without locking the row, for requests that only read."""
+    return session.scalars(
+        select(User).where(User.role == "guard", User.id == user_id)
+    ).one_or_none()
+
+
 def tenant_is_active(session: Session, tenant_id: uuid.UUID) -> bool:
     status = session.scalar(select(Tenant.status).where(Tenant.id == tenant_id))
     return status == "active"

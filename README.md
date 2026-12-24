@@ -6,7 +6,7 @@ The design is in `docs/design.md`; the project rules are in `CLAUDE.md`.
 ## You need
 
 - [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 itself)
-- Node.js 22.12 or newer, with npm
+- Node.js 22.22.2 or newer (or 24.15 or newer), with npm
 - Docker with Compose, running
 - GNU Make
 
@@ -29,11 +29,21 @@ If port 5432 is taken, change `POSTGRES_PORT` and the port in `DATABASE_URL` and
 
 ```sh
 make test                         # backend tests
+make test-frontend                # frontend tests (no backend or database needed)
 make lint                         # ruff, mypy and eslint
 make migrate                      # apply database migrations (starts PostgreSQL if needed)
 make db-reset                     # delete the local database and its data, recreate the roles, migrate
 cd frontend && npm run build      # production build, written to frontend/dist
 ```
+
+## Frontend against the local backend
+
+`make dev` runs both. To use two terminals instead, run `make db dev-backend` in one and
+`make dev-frontend` in the other. Vite passes `/api` on to the backend at `127.0.0.1:8000`, so
+the browser sees one origin and CORS is not needed. Open http://localhost:5173/guard and sign in
+as a guard made with the commands below.
+
+While working on the frontend, `cd frontend && npx vitest` reruns the tests on every change.
 
 ## Setting up a client
 

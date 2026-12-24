@@ -1,0 +1,220 @@
+/* Gate phones: strong contrast for sunlight, large targets, and no sideways scroll at 360px. */
+:root {
+  --ink: #111827;
+  --paper: #ffffff;
+  --brand: #1f3a5f;
+  --line: #4b5563;
+  --error: #991b1b;
+  --error-paper: #fef2f2;
+  --focus: #b45309;
+  --target: 3.5rem;
+
+  /* System fonts only. The Devanagari ones cover Android, Windows and Apple devices. */
+  font-family:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Devanagari',
+    'Nirmala UI', 'Kohinoor Devanagari', 'Devanagari MT', Mangal, sans-serif;
+  font-size: 112.5%;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+#root {
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 0.75rem 1rem 2rem;
+}
+
+h1 {
+  margin: 0.75rem 0;
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+
+h1:focus {
+  outline: none;
+}
+
+p {
+  margin: 0.5rem 0;
+}
+
+p,
+dd,
+button {
+  overflow-wrap: anywhere;
+}
+
+button,
+input {
+  width: 100%;
+  min-height: var(--target);
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--line);
+  border-radius: 0.5rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--paper);
+}
+
+button {
+  margin-top: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  touch-action: manipulation; /* no double-tap zoom on fast typing */
+}
+
+button:active {
+  background: #dbe4ef;
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button.primary {
+  border-color: var(--brand);
+  color: #ffffff;
+  background: var(--brand);
+}
+
+button.link {
+  border-color: transparent;
+  color: var(--brand);
+  text-decoration: underline;
+}
+
+:focus-visible {
+  outline: 4px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.field,
+.label {
+  display: block;
+  margin: 0.75rem 0 0;
+  font-weight: 600;
+}
+
+.field input {
+  margin-top: 0.25rem;
+}
+
+input.code {
+  font-size: 1.5rem;
+  letter-spacing: 0.15em;
+}
+
+.alert p {
+  margin: 0.75rem 0;
+  padding: 0.75rem;
+  border: 2px solid var(--error);
+  border-radius: 0.5rem;
+  font-weight: 600;
+  color: var(--error);
+  background: var(--error-paper);
+}
+
+.hint {
+  color: #374151;
+}
+
+.language {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.language button {
+  width: auto;
+  min-width: 6rem;
+  margin: 0;
+}
+
+.language button[aria-pressed='true'] {
+  border-color: var(--brand);
+  color: #ffffff;
+  background: var(--brand);
+}
+
+.pin-pad {
+  border-radius: 0.5rem;
+}
+
+.dots {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+  margin: 0.75rem 0;
+}
+
+.dot {
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+}
+
+.dot.filled {
+  background: var(--ink);
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.keys button {
+  min-height: 4rem;
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.keys button.word {
+  padding: 0.25rem;
+  font-size: 1rem;
+}
+
+.gates {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gates button {
+  min-height: 4.5rem;
+  font-size: 1.2rem;
+}
+
+dt {
+  margin-top: 0.75rem;
+  color: #374151;
+}
+
+dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

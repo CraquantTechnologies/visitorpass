@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 
 import AdminArea from './areas/AdminArea.jsx';
-import GuardArea from './areas/GuardArea.jsx';
+import GuardArea from './guard/GuardArea.jsx';
 import LanguageSwitch from './i18n/LanguageSwitch.jsx';
 
 export default function App() {
