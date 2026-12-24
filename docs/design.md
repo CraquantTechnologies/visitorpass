@@ -199,6 +199,7 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 
 - Guard sign-in adds an OTP step (`POST /auth/otp/send`, `POST /auth/otp/verify`), or a one-time backup code issued by an admin (`POST /admin/users/{id}/backup-code`); `POST /admin/users/{id}/reset-pin` resets a PIN.
 - `POST /shifts/start` (picks the gate) and `POST /shifts/end`; every visit stores its shift.
+- `GET /gates` returns the ID and name of the active gates at the signed-in guard's own site, the same gates `POST /shifts/start` accepts. The list is short, so it has no pagination. `GET /me` returns the guard's name and open shift (gate and start time), or no shift. Both are for guards only, read-only and not audited.
 - `POST /photos` uploads the photo first and returns a token that `POST /visits` references; it replaces `POST /visits/{id}/photo`. Unused uploads are deleted by a cleanup job.
 - `GET /visitors?mobile=` returns the profiles for a mobile; `POST /visits` takes a profile ID or a new person.
 - `POST /visits/{id}/resend-link` and `POST /visits/{id}/cancel`.
@@ -245,7 +246,7 @@ class SmsProvider(Protocol):
 
 - Each tenant has a primary and a fallback provider in settings. Credentials sit in Azure Key Vault, never in the database or the repository.
 - If the primary returns an error or takes longer than 5 seconds, the same OTP is sent immediately through the fallback.
-- If no delivery receipt arrives within 30 seconds, the guard's screen enables **Resend**. A resend goes through the other provider. A challenge allows at most 3 sends.
+- If no delivery receipt arrives within 30 seconds, the guard's screen enables **Resend**. A resend goes through the other provider. A challenge allows at most 3 sends. This is for visitor OTPs; guard sign-in has no resend button (decision 0008).
 - A circuit breaker marks a provider down for 5 minutes after 5 consecutive failures, so the gate does not wait on a dead route.
 - Delivery receipts arrive at `POST /webhooks/sms/{provider}` and update `sms_log`.
 
@@ -314,6 +315,18 @@ The React 18 and Vite frontend is kept. The Node and Express backend in the prot
 | Tests | Playwright end-to-end tests for the normal visit, host-link approval, OTP override and check-out by mobile |
 
 New screens after the review: shift start (pick a gate) and end, profile picker, host approval with a wait time, approval and override reports, guard device list, backup code and PIN reset.
+
+**Guard screens (built in slice 2b, under `/guard`)**
+
+| Screen | What it does |
+| --- | --- |
+| Sign-in | Company code (remembered on the device after a successful sign-in), user code, and PIN on a large on-screen pad. Needs a connection |
+| One-time code | The 6-digit OTP, or a backup code. Opens on the backup code when no OTP could be sent. No resend: Back and the PIN send a new OTP |
+| Change PIN | Only with a temporary PIN: the current PIN, then the new one twice. Only this and sign-out are possible |
+| Pick a gate | The gates from `GET /gates`; tapping one starts the shift. Skipped when a shift is already open |
+| Home | Guard, gate, shift start, and "End shift and sign out". A placeholder until the check-in screens |
+
+An English and हिन्दी switch is on every screen and is remembered on the device. While the app asks the server where the guard is up to, it shows a short loading screen with a retry button if that fails. Session handling is in decision 0008.
 
 ## Deployment and environments on Azure India
 

@@ -1,4 +1,4 @@
-.PHONY: setup dev test lint migrate db-reset \
+.PHONY: setup dev test test-frontend lint migrate db-reset \
 	setup-backend setup-frontend db dev-backend dev-frontend lint-backend lint-frontend
 
 setup: .env setup-backend setup-frontend
@@ -29,6 +29,9 @@ dev-frontend:
 # Tests need PostgreSQL: conftest creates and migrates its own database, visitorpass_test.
 test: db
 	cd backend && uv run --locked --env-file ../.env pytest
+
+test-frontend:
+	cd frontend && npm test
 
 lint: lint-backend lint-frontend
 
