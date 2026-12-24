@@ -22,6 +22,7 @@ JPEG = "image/jpeg"
 
 PHOTO_TOO_LARGE = Refusal(413, "photo_too_large")
 PHOTO_TYPE_INVALID = Refusal(415, "photo_type_invalid")
+PHOTO_INVALID = Refusal(409, "photo_invalid")
 
 
 @dataclass(frozen=True)

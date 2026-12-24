@@ -166,6 +166,16 @@ export default {
   'error.visitor_otp_too_many_attempts': 'कई बार ग़लत OTP डाला गया। नया OTP भेजें।',
   'error.visitor_sms_unavailable': 'OTP नहीं भेजा जा सका। फिर से कोशिश करें।',
 
+  // Codes from check-out
+  'error.already_checked_in': 'यह विज़िटर पहले से अंदर है। पहले इनका चेक-आउट करें।',
+  'error.country_code_needed':
+    'यह नंबर एक से ज़्यादा विज़िटर से मिलता है। + और देश के कोड के साथ फिर से डालें।',
+  'error.no_open_visit': 'इस नंबर का कोई विज़िटर अंदर नहीं है।',
+  'error.photo_not_found': 'इस विज़िटर की फ़ोटो नहीं मिली।',
+  'error.photo_required': 'पहले विज़िटर की नई फ़ोटो लें।',
+  'error.visit_not_found': 'यह विज़िट नहीं मिली।',
+  'error.visit_not_open': 'यह विज़िट पहले ही बंद हो चुकी है।',
+
   // Found by the app itself
   'error.current_pin_wrong': 'अभी का PIN ग़लत है।',
   'error.network_error': 'नेटवर्क नहीं है। इंटरनेट कनेक्शन देखें और फिर से कोशिश करें।',

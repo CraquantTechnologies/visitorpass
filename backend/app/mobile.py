@@ -9,6 +9,13 @@ from collections.abc import Sequence
 INDIA = "+91"
 DEFAULT_COUNTRY_CODES = (INDIA,)
 COUNTRY_CODE_PATTERN = r"\+[1-9][0-9]{0,2}"
+# Splits a stored number into its country code and the rest. No code is the start of another
+# (ITU E.164): the ones that are not 1 or 2 digits, listed here, have 3.
+_STORED = re.compile(
+    r"(\+(?:1|7|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58]|[0-9]{3}))([0-9]+)"
+)
+# The shortest number worth looking for among the visitors inside.
+_MIN_DIGITS = 5
 
 
 class MobileError(ValueError):
@@ -19,6 +26,43 @@ class CountryCodeError(MobileError):
     """The number has a country code this client does not accept."""
 
 
+def _clean(value: str) -> str:
+    typed = re.sub(r"[\s().-]", "", value)
+    if not re.fullmatch(r"\+?[0-9]{1,20}", typed, re.ASCII):
+        raise MobileError("not a mobile number")
+    return typed
+
+
+def _indian_national(typed: str) -> str:
+    """Drop the leading 0 or 91 an Indian number may be typed with."""
+    return re.sub(r"^(?:91|0)(?=[0-9]{10}$)", "", typed)
+
+
+def last_digits(value: str) -> str:
+    """The end of a typed number, to narrow a search. Raises MobileError if it is no number."""
+    typed = _clean(value).removeprefix("+")
+    if len(typed) < _MIN_DIGITS:
+        raise MobileError("not a mobile number")
+    return typed[-_MIN_DIGITS:]
+
+
+def matches_mobile(value: str, stored: str) -> bool:
+    """Whether a typed number can be this stored one, or raise MobileError.
+
+    It does not ask which country codes the client accepts now: a visitor who is inside must be
+    found after their code was removed. Without a + the code is unknown, so numbers from two
+    countries can both match.
+    """
+    typed = _clean(value)
+    if typed.startswith("+"):
+        return typed == stored
+    parts = _STORED.fullmatch(stored)
+    if parts is None:
+        return False
+    code, national = parts.groups()
+    return national == (_indian_national(typed) if code == INDIA else typed)
+
+
 def normalise_mobile(value: str, allowed_codes: Sequence[str]) -> str:
     """Return the number as E.164, for example +919876543210, or raise MobileError.
 
@@ -26,9 +70,7 @@ def normalise_mobile(value: str, allowed_codes: Sequence[str]) -> str:
     first allowed code. An Indian number may also be typed with a leading 0 or 91; for any
     other country a number that includes its code needs the +.
     """
-    typed = re.sub(r"[\s().-]", "", value)
-    if not re.fullmatch(r"\+?[0-9]{1,20}", typed, re.ASCII):
-        raise MobileError("not a mobile number")
+    typed = _clean(value)
     if typed.startswith("+"):
         matches = [code for code in allowed_codes if typed.startswith(code)]
         if not matches:
@@ -37,7 +79,7 @@ def normalise_mobile(value: str, allowed_codes: Sequence[str]) -> str:
         national = typed[len(code) :]
     else:
         code = allowed_codes[0]
-        national = re.sub(r"^(?:91|0)(?=[0-9]{10}$)", "", typed) if code == INDIA else typed
+        national = _indian_national(typed) if code == INDIA else typed
         if national.startswith("0"):
             raise MobileError("not a mobile number")
 

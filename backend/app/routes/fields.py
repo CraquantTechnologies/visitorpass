@@ -4,6 +4,7 @@ import re
 import unicodedata
 from typing import Annotated
 
+from fastapi import Header
 from pydantic import AfterValidator, Field, SecretStr, StringConstraints
 
 
@@ -23,6 +24,7 @@ def _no_control_characters(value: str) -> str:
 # SecretStr keeps these out of reprs and tracebacks.
 SixDigits = Annotated[SecretStr, AfterValidator(_six_digits)]
 Token = Annotated[SecretStr, Field(max_length=2048)]
+IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", pattern=r"^[A-Za-z0-9_-]{8,64}$")]
 # As typed; app.mobile checks it.
 Mobile = Annotated[SecretStr, Field(min_length=1, max_length=32)]
 

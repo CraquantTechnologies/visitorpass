@@ -15,21 +15,24 @@ router = APIRouter(prefix="/otp", tags=["visitor otp"], dependencies=[Depends(no
 SMS_UNAVAILABLE = Refusal(503, "visitor_sms_unavailable")
 
 
-class SendIn(BaseModel):
+class _ForVisitor(BaseModel):
     mobile: Mobile
+    purpose: visitor_otp.Purpose = "check_in"
+
+
+class SendIn(_ForVisitor):
+    pass
 
 
 class SendOut(BaseModel):
     otp: Literal["sent"] = "sent"
 
 
-class VerifyIn(BaseModel):
-    mobile: Mobile
+class VerifyIn(_ForVisitor):
     otp: SixDigits
 
 
-class OverrideIn(BaseModel):
-    mobile: Mobile
+class OverrideIn(_ForVisitor):
     reason_code: visitor_otp.OverrideReason
     note: LongText
 
@@ -41,7 +44,7 @@ class OtpTokenOut(BaseModel):
 
 @router.post("/send")
 def send(body: SendIn, claims: Guard, engine: EngineDep, sms: SmsDep) -> SendOut:
-    message = unwrap(visitor_otp.send(engine, claims, body.mobile.get_secret_value()))
+    message = unwrap(visitor_otp.send(engine, claims, body.mobile.get_secret_value(), body.purpose))
     if not deliver_otp(sms, message):
         raise ApiError(SMS_UNAVAILABLE)
     return SendOut()
@@ -50,7 +53,7 @@ def send(body: SendIn, claims: Guard, engine: EngineDep, sms: SmsDep) -> SendOut
 @router.post("/verify")
 def verify(body: VerifyIn, claims: Guard, engine: EngineDep) -> OtpTokenOut:
     result = visitor_otp.verify(
-        engine, claims, body.mobile.get_secret_value(), body.otp.get_secret_value()
+        engine, claims, body.mobile.get_secret_value(), body.otp.get_secret_value(), body.purpose
     )
     return OtpTokenOut(otp_token=unwrap(result), overridden=False)
 
@@ -61,6 +64,7 @@ def override(body: OverrideIn, claims: Guard, engine: EngineDep) -> OtpTokenOut:
         engine,
         claims,
         body.mobile.get_secret_value(),
+        body.purpose,
         reason=body.reason_code,
         note=body.note,
     )

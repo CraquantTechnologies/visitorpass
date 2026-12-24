@@ -1,4 +1,4 @@
-"""Visitor profiles and visit creation (docs/decisions/0009)."""
+"""Visitor profiles and visit creation (docs/decisions/0009 and 0011)."""
 
 import uuid
 from dataclasses import dataclass, field
@@ -7,6 +7,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 from sqlalchemy import Engine, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import tenant_session
@@ -15,16 +16,29 @@ from app.models import Gate, Host, Visit, Visitor
 from app.security import AccessClaims, utcnow
 from app.services.guards import SESSION_ENDED, audit, find_guard, lock_guard
 from app.services.idempotency import find_response, store_response
-from app.services.photos import usable_photo
+from app.services.open_visits import (
+    OpenVisit,
+    already_checked_in,
+    lock_visitor,
+    open_visits,
+)
+from app.services.photos import PHOTO_INVALID, usable_photo
 from app.services.shifts import NO_OPEN_SHIFT, open_shift
 from app.services.tenant_settings import load_settings, resolve_mobile
-from app.services.visitor_otp import challenge_for_token
+from app.services.visitor_otp import OTP_REQUIRED, OTP_TOKEN_INVALID, challenge_for_token
 
-OTP_REQUIRED = Refusal(403, "otp_required")
-OTP_TOKEN_INVALID = Refusal(403, "otp_token_invalid")
-PHOTO_INVALID = Refusal(409, "photo_invalid")
 HOST_NOT_FOUND = Refusal(404, "host_not_found")
 VISITOR_NOT_FOUND = Refusal(404, "visitor_not_found")
+
+
+_ONE_OPEN_VISIT = "visits_open_visitor_key"
+
+
+@dataclass(frozen=True)
+class AlreadyInside:
+    visit_id: uuid.UUID
+    since: datetime
+    gate_name: str
 
 
 @dataclass(frozen=True)
@@ -33,6 +47,8 @@ class VisitorProfile:
     name: str
     # Only shown after a verified OTP: an override does not prove whose mobile it is.
     company: str | None
+    # Their open visit at the guard's own site, if any.
+    inside: AlreadyInside | None
 
 
 @dataclass(frozen=True)
@@ -76,7 +92,8 @@ def lookup_visitors(
 ) -> list[VisitorProfile] | Refusal:
     """The profiles stored for a mobile, the most recent visitor first."""
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        if find_guard(session, claims.user_id) is None:
+        user = find_guard(session, claims.user_id)
+        if user is None:
             return SESSION_ENDED
         mobile = resolve_mobile(session, claims.tenant_id, typed)
         if isinstance(mobile, Refusal):
@@ -85,7 +102,7 @@ def lookup_visitors(
         if load_settings(session, claims.tenant_id).otp_at_check_in:
             if otp_token is None:
                 return OTP_REQUIRED
-            challenge = challenge_for_token(session, claims, otp_token, mobile)
+            challenge = challenge_for_token(session, claims, otp_token, mobile, "check_in")
             if challenge is None:
                 return OTP_TOKEN_INVALID
             verified = challenge.verified_at is not None
@@ -94,10 +111,28 @@ def lookup_visitors(
             .where(Visitor.mobile == mobile)
             .order_by(Visitor.last_visit_at.desc().nulls_last(), Visitor.name, Visitor.id)
         )
+        inside = open_visits(session, user.site_id, mobile)
         return [
-            VisitorProfile(id=v.id, name=v.name, company=v.company if verified else None)
+            VisitorProfile(
+                id=v.id,
+                name=v.name,
+                company=v.company if verified else None,
+                inside=_already_inside(_find(inside, v.id, v.name)),
+            )
             for v in visitors
         ]
+
+
+def _find(inside: list[OpenVisit], visitor_id: uuid.UUID | None, *names: str) -> OpenVisit | None:
+    return next((v for v in inside if v.is_for(visitor_id, *names)), None)
+
+
+def _already_inside(open_visit: OpenVisit | None) -> AlreadyInside | None:
+    if open_visit is None:
+        return None
+    visit = open_visit.visit
+    assert visit.check_in_at is not None  # noqa: S101 - visits_check_in_check
+    return AlreadyInside(visit.id, visit.check_in_at, open_visit.gate_name)
 
 
 def _profile(
@@ -121,7 +156,28 @@ def _profile(
 def create_visit(
     engine: Engine, claims: AccessClaims, *, key: str, request_hash: bytes, new: NewVisit
 ) -> CreatedVisit | Refusal:
-    """Check a visitor in. Every check comes before the first write, because a refusal commits."""
+    """Check a visitor in, unless they are already inside this site."""
+    try:
+        return _create_visit(engine, claims, key=key, request_hash=request_hash, new=new)
+    except IntegrityError as error:
+        # The check in _create_visit comes first, so this is only a second safety net.
+        diagnostics = getattr(error.orig, "diag", None)
+        if getattr(diagnostics, "constraint_name", None) != _ONE_OPEN_VISIT:
+            raise
+    # That transaction is gone, so look up the open visit in a new one.
+    with tenant_session(claims.tenant_id, engine=engine) as session:
+        user = find_guard(session, claims.user_id)
+        mobile = resolve_mobile(session, claims.tenant_id, new.mobile)
+        if user is None or isinstance(mobile, Refusal):
+            return already_checked_in(None)
+        inside = open_visits(session, user.site_id, mobile)
+        return already_checked_in(_find(inside, new.visitor_id, new.visitor_name))
+
+
+def _create_visit(
+    engine: Engine, claims: AccessClaims, *, key: str, request_hash: bytes, new: NewVisit
+) -> CreatedVisit | Refusal:
+    """Every check comes before the first write, because a refusal commits."""
     now = utcnow()
     with tenant_session(claims.tenant_id, engine=engine) as session:
         user = lock_guard(session, user_id=claims.user_id)
@@ -140,12 +196,14 @@ def create_visit(
         mobile = resolve_mobile(session, claims.tenant_id, new.mobile)
         if isinstance(mobile, Refusal):
             return mobile
+        site_id = session.scalars(select(Gate.site_id).where(Gate.id == shift.gate_id)).one()
+        lock_visitor(session, claims.tenant_id, site_id, mobile)
         # The policy now, not when the OTP was sent. With OTP off, any token is ignored.
         challenge = None
         if load_settings(session, claims.tenant_id).otp_at_check_in:
             if new.otp_token is None:
                 return OTP_REQUIRED
-            challenge = challenge_for_token(session, claims, new.otp_token, mobile)
+            challenge = challenge_for_token(session, claims, new.otp_token, mobile, "check_in")
             if challenge is None:
                 return OTP_TOKEN_INVALID
         if new.host_id is not None:
@@ -155,6 +213,10 @@ def create_visit(
         visitor = _profile(session, claims, new, mobile)
         if isinstance(visitor, Refusal):
             return visitor
+        inside = open_visits(session, site_id, mobile)
+        same = _find(inside, visitor.id, visitor.name, new.visitor_name)
+        if same is not None:
+            return already_checked_in(same)
         photo = usable_photo(session, claims, new.photo_token, now)
         if photo is None:
             return PHOTO_INVALID
@@ -180,7 +242,7 @@ def create_visit(
             visitor_id=visitor.id,
             visitor_name=new.visitor_name,
             visitor_company=new.visitor_company,
-            site_id=session.scalars(select(Gate.site_id).where(Gate.id == shift.gate_id)).one(),
+            site_id=site_id,
             gate_id=shift.gate_id,
             shift_id=shift.id,
             visitor_type=new.visitor_type,

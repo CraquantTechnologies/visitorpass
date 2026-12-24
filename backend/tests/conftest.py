@@ -48,9 +48,22 @@ def test_database() -> DatabaseUrls:
     # The database is dropped and recreated below, so never touch one not meant for tests.
     if not name.endswith("_test"):
         pytest.exit(f"refusing to use database {name!r}: its name must end in _test", 2)
-    owner_url = owner_main.set(database=name)
-    app_url = app_main.set(database=name)
+    urls = fresh_database(owner_main, app_main, name)
+    command.upgrade(alembic_config(urls.owner_url), "head")
+    return urls
 
+
+def alembic_config(owner_url: URL) -> Config:
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.attributes["database_url"] = owner_url.render_as_string(hide_password=False)
+    return config
+
+
+def fresh_database(owner_main: URL, app_main: URL, name: str) -> DatabaseUrls:
+    """Drop and create a database for tests. It has no tables yet."""
+    if not name.endswith("_test"):
+        raise ValueError(f"refusing to drop database {name!r}")
+    owner_url = owner_main.set(database=name)
     admin = create_engine(owner_main, isolation_level="AUTOCOMMIT")
     with admin.connect() as conn:
         conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
@@ -65,11 +78,7 @@ def test_database() -> DatabaseUrls:
         conn.execute(text("REVOKE CREATE ON SCHEMA public FROM PUBLIC"))
         conn.execute(text("GRANT USAGE ON SCHEMA public TO visitorpass_app"))
     setup.dispose()
-
-    config = Config(str(BACKEND_DIR / "alembic.ini"))
-    config.attributes["database_url"] = owner_url.render_as_string(hide_password=False)
-    command.upgrade(config, "head")
-    return DatabaseUrls(owner_url=owner_url, app_url=app_url)
+    return DatabaseUrls(owner_url=owner_url, app_url=app_main.set(database=name))
 
 
 @pytest.fixture(scope="session")
@@ -133,6 +142,18 @@ def world(app_engine: Engine, owner_engine: Engine, tmp_path: Path) -> Iterator[
             admin_id=admin.id,
         )
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def scratch_database(test_database: DatabaseUrls) -> Iterator[DatabaseUrls]:
+    """An empty database for testing migrations, dropped afterwards."""
+    name = f"m{uuid.uuid4().hex[:12]}_test"
+    urls = fresh_database(test_database.owner_url, test_database.app_url, name)
+    yield urls
+    admin = create_engine(test_database.owner_url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+    admin.dispose()
 
 
 @pytest.fixture

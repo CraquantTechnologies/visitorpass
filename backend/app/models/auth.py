@@ -169,7 +169,8 @@ class OtpChallenge(_TenantRow, Base):
     __tablename__ = "otp_challenges"
     __table_args__ = (
         CheckConstraint(
-            "purpose IN ('guard_login', 'visitor_check_in')", name="otp_challenges_purpose_check"
+            "purpose IN ('guard_login', 'visitor_check_in', 'visitor_check_out')",
+            name="otp_challenges_purpose_check",
         ),
         CheckConstraint(
             "override_reason IN ('sms_not_received', 'phone_off_or_no_signal', 'other')",
