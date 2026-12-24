@@ -112,6 +112,23 @@ def family_end(
     )
 
 
+def session_device(
+    session: Session, user_id: uuid.UUID, family_id: uuid.UUID | None, now: datetime
+) -> uuid.UUID | None:
+    """The device ID a guard signed in on, or None if that session is over."""
+    return session.scalar(
+        select(GuardDevice.device_uid)
+        .join(AuthSession, AuthSession.device_id == GuardDevice.id)
+        .where(
+            AuthSession.family_id == family_id,
+            AuthSession.user_id == user_id,
+            AuthSession.revoked_at.is_(None),
+            AuthSession.expires_at > now,
+        )
+        .limit(1)
+    )
+
+
 def _successor_in_grace(session: Session, row: AuthSession, now: datetime) -> AuthSession | None:
     """The unused token that replaced this one moments ago, if this looks like a retry.
 

@@ -78,6 +78,30 @@ export default {
   'error.user_not_found': 'This user was not found.',
   'error.validation_error': 'Something is not filled in correctly. Check it and try again.',
 
+  // Codes from visitor entry
+  'error.country_code_not_allowed': 'Numbers from this country are not accepted here.',
+  'error.host_not_found': 'This host is not available. Pick another host, or leave it empty.',
+  'error.idempotency_key_expired':
+    'This entry was already sent more than a day ago. Start a new entry.',
+  'error.idempotency_key_reused':
+    'This entry was already sent with other details. Start a new entry.',
+  'error.mobile_invalid': 'This mobile number is not correct. Check it and try again.',
+  'error.otp_not_required': 'An OTP is not needed now. Continue without it.',
+  'error.otp_required': 'The visitor must enter an OTP first.',
+  'error.otp_token_invalid':
+    'The OTP check is too old, already used or for another number. Send a new OTP.',
+  'error.override_too_early': 'Send the OTP again or wait a minute before you continue without it.',
+  'error.photo_invalid': 'This photo is too old or already used. Take a new photo.',
+  'error.photo_too_large': 'The photo is too large. Take it again.',
+  'error.photo_type_invalid': 'This is not a JPEG photo. Take a new photo.',
+  'error.visitor_not_found': 'This visitor was not found. Add them as a new person.',
+  'error.visitor_otp_expired': 'This OTP is too old. Send a new one.',
+  'error.visitor_otp_invalid': 'Wrong OTP. Ask the visitor to check it and try again.',
+  'error.visitor_otp_rate_limited':
+    'Too many OTPs were sent, so no new one was sent. Try again in an hour.',
+  'error.visitor_otp_too_many_attempts': 'Too many wrong tries. Send a new OTP.',
+  'error.visitor_sms_unavailable': 'The OTP could not be sent. Try again.',
+
   // Found by the app itself
   'error.current_pin_wrong': 'The current PIN is wrong.',
   'error.network_error': 'No network. Check the internet connection and try again.',

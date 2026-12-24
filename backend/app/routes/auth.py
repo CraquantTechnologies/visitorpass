@@ -1,35 +1,20 @@
 """Guard sign-in endpoints. The rules live in app.services.auth and app.services.sessions."""
 
-import re
 import uuid
 from datetime import datetime
 from typing import Annotated, Literal, Self
 
-from anyio import from_thread
 from fastapi import APIRouter, Depends
-from pydantic import AfterValidator, BaseModel, Field, SecretStr, model_validator
+from pydantic import BaseModel, Field, SecretStr, model_validator
 
 from app.errors import ApiError, Refusal, unwrap
-from app.providers.sms import SmsProvider
-from app.routes.deps import AnyGuard, EngineDep, SmsDep, no_store
+from app.routes.deps import AnyGuard, EngineDep, SmsDep, deliver_otp, no_store
+from app.routes.fields import SixDigits, Token
 from app.services import auth, sessions
-from app.services.otp import OtpMessage
-from app.services.sms import send_otp
 
 router = APIRouter(prefix="/auth", tags=["auth"], dependencies=[Depends(no_store)])
 
 SMS_UNAVAILABLE = Refusal(503, "sms_unavailable")
-
-
-def _six_digits(value: SecretStr) -> SecretStr:
-    if not re.fullmatch(r"[0-9]{6}", value.get_secret_value()):
-        raise ValueError("must be 6 digits")
-    return value
-
-
-# SecretStr keeps these out of reprs and tracebacks.
-SixDigits = Annotated[SecretStr, AfterValidator(_six_digits)]
-Token = Annotated[SecretStr, Field(max_length=2048)]
 
 
 class LoginIn(BaseModel):
@@ -87,11 +72,6 @@ class AccessOut(BaseModel):
     token_type: Literal["bearer"] = "bearer"  # noqa: S105
 
 
-def _deliver(sms: SmsProvider, message: OtpMessage) -> bool:
-    """Send after the transaction has committed, so no lock waits on the provider."""
-    return from_thread.run(send_otp, sms, message.mobile, message.code)
-
-
 def _tokens(pair: sessions.TokenPair) -> TokensOut:
     return TokensOut(
         access_token=pair.access_token,
@@ -114,14 +94,14 @@ def login(body: LoginIn, engine: EngineDep, sms: SmsDep) -> LoginOut:
     )
     if pending.message is None:
         return LoginOut(pending_token=pending.pending_token, otp="rate_limited")
-    sent = _deliver(sms, pending.message)
+    sent = deliver_otp(sms, pending.message)
     return LoginOut(pending_token=pending.pending_token, otp="sent" if sent else "failed")
 
 
 @router.post("/otp/send")
 def otp_send(body: OtpSendIn, engine: EngineDep, sms: SmsDep) -> OtpSendOut:
     message = unwrap(auth.resend_otp(engine, body.pending_token.get_secret_value()))
-    if not _deliver(sms, message):
+    if not deliver_otp(sms, message):
         raise ApiError(SMS_UNAVAILABLE)
     return OtpSendOut()
 

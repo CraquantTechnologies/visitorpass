@@ -18,8 +18,10 @@ from sqlalchemy import URL, Engine, create_engine, make_url, text
 
 from alembic import command
 from app.main import app
-from app.routes.deps import db_engine, sms_provider
+from app.providers.photos_local import LocalPhotoStore
+from app.routes.deps import db_engine, photo_store, sms_provider
 from app.services import provisioning
+from tests.entry import Entry
 from tests.helpers import FakeSms, TenantRef, World, add_guard, create_tenant
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -95,7 +97,7 @@ def tenant_b(owner_engine: Engine) -> TenantRef:
 
 
 @pytest.fixture
-def world(app_engine: Engine, owner_engine: Engine) -> Iterator[World]:
+def world(app_engine: Engine, owner_engine: Engine, tmp_path: Path) -> Iterator[World]:
     code = f"w-{uuid.uuid4().hex[:12]}"
     tenant_id = provisioning.create_tenant(owner_engine, code=code, name="World")
     site_id = provisioning.create_site(owner_engine, tenant_id, name="Plant")
@@ -115,6 +117,7 @@ def world(app_engine: Engine, owner_engine: Engine) -> Iterator[World]:
     sms = FakeSms()
     app.dependency_overrides[db_engine] = lambda: app_engine
     app.dependency_overrides[sms_provider] = lambda: sms
+    app.dependency_overrides[photo_store] = lambda: LocalPhotoStore(tmp_path / "photos")
     with TestClient(app) as client:
         yield World(
             client=client,
@@ -130,3 +133,9 @@ def world(app_engine: Engine, owner_engine: Engine) -> Iterator[World]:
             admin_id=admin.id,
         )
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def entry(world: World) -> Entry:
+    """The world's guard, signed in with an open shift at the main gate."""
+    return Entry.begin(world)

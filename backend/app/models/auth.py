@@ -24,6 +24,8 @@ from app.models.base import Base
 
 _TS = TIMESTAMP(timezone=True)
 _UUID = UUID(as_uuid=True)
+# Any country. Which codes a client accepts is a setting, checked by app.mobile.
+E164 = r"^\+[1-9][0-9]{7,14}$"
 
 
 def _tenant_fk(name: str, column: str, target: str) -> ForeignKeyConstraint:
@@ -61,7 +63,7 @@ class User(_TenantRow, Base):
         CheckConstraint("role IN ('guard', 'admin')", name="users_role_check"),
         CheckConstraint("status IN ('active', 'disabled')", name="users_status_check"),
         CheckConstraint("user_code ~ '^[a-z0-9-]{2,20}$'", name="users_user_code_check"),
-        CheckConstraint(r"mobile ~ '^\+91[6-9][0-9]{9}$'", name="users_mobile_check"),
+        CheckConstraint(f"mobile ~ '{E164}'", name="users_mobile_check"),
         CheckConstraint("failed_attempts >= 0", name="users_failed_attempts_check"),
         CheckConstraint(
             "role <> 'guard' "
@@ -158,11 +160,26 @@ class BackupCode(_TenantRow, Base):
 
 
 class OtpChallenge(_TenantRow, Base):
-    """One row per OTP sent. Only the newest one for a guard and device can be verified."""
+    """One row per OTP sent, to a guard signing in or to a visitor at the gate.
+
+    Only the newest one can be verified. For a visitor, user_id is the guard who asked for it,
+    and used_at is when a visit used it up.
+    """
 
     __tablename__ = "otp_challenges"
     __table_args__ = (
-        CheckConstraint("purpose IN ('guard_login')", name="otp_challenges_purpose_check"),
+        CheckConstraint(
+            "purpose IN ('guard_login', 'visitor_check_in')", name="otp_challenges_purpose_check"
+        ),
+        CheckConstraint(
+            "override_reason IN ('sms_not_received', 'phone_off_or_no_signal', 'other')",
+            name="otp_challenges_override_reason_check",
+        ),
+        CheckConstraint(
+            "(overridden_at IS NULL) = (override_reason IS NULL) "
+            "AND (overridden_at IS NULL) = (override_note IS NULL)",
+            name="otp_challenges_override_check",
+        ),
         CheckConstraint(
             "purpose <> 'guard_login' OR user_id IS NOT NULL", name="otp_challenges_user_check"
         ),
@@ -181,6 +198,10 @@ class OtpChallenge(_TenantRow, Base):
     expires_at: Mapped[datetime] = mapped_column(_TS)
     attempts: Mapped[int] = mapped_column(server_default=text("0"))
     verified_at: Mapped[datetime | None] = mapped_column(_TS)
+    used_at: Mapped[datetime | None] = mapped_column(_TS)
+    overridden_at: Mapped[datetime | None] = mapped_column(_TS)
+    override_reason: Mapped[str | None] = mapped_column(Text)
+    override_note: Mapped[str | None] = mapped_column(Text)
 
 
 class AuthSession(_TenantRow, Base):

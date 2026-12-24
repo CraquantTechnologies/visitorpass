@@ -2,6 +2,7 @@
 
 import os
 from functools import lru_cache
+from pathlib import Path
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, SecretStr, model_validator
@@ -41,8 +42,21 @@ class Settings(BaseModel):
     otp_sends_per_device_per_hour: PositiveInt = 10
     backup_code_ttl_minutes: PositiveInt = 60
 
+    # Visitor entry (docs/decisions/0009). Visitor OTPs have their own send limits, so a busy
+    # gate cannot stop guards from signing in.
+    visitor_otp_sends_per_mobile_per_hour: PositiveInt = 5
+    visitor_otp_sends_per_device_per_hour: PositiveInt = 60
+    visitor_otp_token_minutes: PositiveInt = 15
+    override_after_sends: PositiveInt = 2
+    override_after_seconds: PositiveInt = 60
+    photo_backend: Literal["local"] = "local"
+    # Relative to the folder the backend runs in.
+    photo_dir: Path = Path("var/photos")
+    photo_ttl_minutes: PositiveInt = 60
+    idempotency_ttl_hours: PositiveInt = 24
+
     @model_validator(mode="after")
-    def _check_secrets_and_sms(self) -> Self:
+    def _check_secrets_and_backends(self) -> Self:
         secrets = (self.jwt_secret.get_secret_value(), self.otp_hmac_key.get_secret_value())
         if secrets[0] == secrets[1]:
             raise ValueError("JWT_SECRET and OTP_HMAC_KEY must be different")
@@ -51,6 +65,8 @@ class Settings(BaseModel):
                 raise ValueError("the placeholder secrets are allowed only with APP_ENV=local")
             if self.sms_backend == "console":
                 raise ValueError("SMS_BACKEND=console is allowed only with APP_ENV=local")
+            if self.photo_backend == "local":
+                raise ValueError("PHOTO_BACKEND=local is allowed only with APP_ENV=local")
         return self
 
 

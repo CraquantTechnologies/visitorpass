@@ -66,7 +66,7 @@ def _usable_gates(user: User) -> Select[Gate]:
     )
 
 
-def _open_shift(session: Session, user: User) -> Shift | None:
+def open_shift(session: Session, user: User) -> Shift | None:
     return session.scalars(
         select(Shift).where(Shift.user_id == user.id, Shift.ended_at.is_(None))
     ).one_or_none()
@@ -74,7 +74,7 @@ def _open_shift(session: Session, user: User) -> Shift | None:
 
 def close_open_shift(session: Session, user: User, how: str, now: datetime) -> Shift | None:
     """Close the guard's open shift, if any. The caller audits it with audit_shift_ended."""
-    shift = _open_shift(session, user)
+    shift = open_shift(session, user)
     if shift is not None:
         shift.ended_at = now
         shift.ended_how = how
@@ -110,7 +110,7 @@ def guard_status(engine: Engine, tenant_id: uuid.UUID, user_id: uuid.UUID) -> Gu
         user = find_guard(session, user_id)
         if user is None:
             return SESSION_ENDED
-        shift = _open_shift(session, user)
+        shift = open_shift(session, user)
         if shift is None:
             return GuardStatus(name=user.name, shift=None)
         # The gate may have been disabled since; the shift is still open there.
@@ -138,7 +138,7 @@ def start_shift(
         gate = session.scalars(_usable_gates(user).where(Gate.id == gate_id)).one_or_none()
         if gate is None:
             return GATE_NOT_FOUND
-        current = _open_shift(session, user)
+        current = open_shift(session, user)
         if current is not None:
             return _info(current) if current.gate_id == gate.id else SHIFT_ALREADY_OPEN
         shift = Shift(

@@ -1,16 +1,20 @@
-"""What routes depend on: the database engine, the SMS provider and the signed-in caller."""
+"""What routes depend on: the engine, the providers and the signed-in caller."""
 
 from typing import Annotated
 
+from anyio import from_thread
 from fastapi import Depends, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import Engine
 
 from app.db import get_engine
 from app.errors import ApiError, Refusal
+from app.providers.photos import PhotoStore
 from app.providers.sms import SmsProvider
 from app.security import AccessClaims, decode_token
-from app.services.sms import get_sms_provider
+from app.services.otp import OtpMessage
+from app.services.photos import get_photo_store
+from app.services.sms import get_sms_provider, send_otp
 
 NOT_AUTHENTICATED = Refusal(401, "not_authenticated")
 FORBIDDEN = Refusal(403, "forbidden")
@@ -25,6 +29,15 @@ def db_engine() -> Engine:
 
 def sms_provider() -> SmsProvider:
     return get_sms_provider()
+
+
+def photo_store() -> PhotoStore:
+    return get_photo_store()
+
+
+def deliver_otp(sms: SmsProvider, message: OtpMessage) -> bool:
+    """Send after the transaction has committed, so no lock waits on the provider."""
+    return from_thread.run(send_otp, sms, message.mobile, message.code)
 
 
 def no_store(response: Response) -> None:
@@ -62,6 +75,7 @@ def require_admin(claims: Annotated[AccessClaims, Depends(current_claims)]) -> A
 
 EngineDep = Annotated[Engine, Depends(db_engine)]
 SmsDep = Annotated[SmsProvider, Depends(sms_provider)]
+PhotoStoreDep = Annotated[PhotoStore, Depends(photo_store)]
 AnyGuard = Annotated[AccessClaims, Depends(any_guard)]
 Guard = Annotated[AccessClaims, Depends(require_guard)]
 Admin = Annotated[AccessClaims, Depends(require_admin)]

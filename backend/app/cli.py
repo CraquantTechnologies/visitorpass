@@ -17,6 +17,7 @@ from app.db import resolve_tenant_code
 from app.errors import Refusal
 from app.services import provisioning
 from app.services.guards import SYSTEM
+from app.services.tenant_settings import SETTING_NAMES, set_setting
 from app.settings import get_settings
 
 
@@ -56,7 +57,18 @@ def _parser() -> argparse.ArgumentParser:
         command = commands.add_parser(name, help=text)
         command.add_argument("--tenant", required=True, help="tenant code")
         command.add_argument("--user", required=True, help="the guard's user code")
+
+    setting = commands.add_parser("set-setting", help="change one of a client's settings")
+    setting.add_argument("--tenant", required=True, help="tenant code")
+    setting.add_argument("--name", required=True, choices=SETTING_NAMES)
+    setting.add_argument(
+        "--value", required=True, help="true or false; for country codes a list such as +91,+971"
+    )
     return parser
+
+
+def _show(value: bool | tuple[str, ...]) -> str:
+    return str(value).lower() if isinstance(value, bool) else ",".join(value)
 
 
 def _tenant_id(engine: Engine, code: str) -> uuid.UUID:
@@ -93,6 +105,10 @@ def _run(engine: Engine, args: argparse.Namespace) -> list[str]:
         if user.temporary_pin is not None:
             lines.append(f"temporary PIN (shown once): {user.temporary_pin}")
         return lines
+
+    if args.command == "set-setting":
+        old, new = set_setting(engine, tenant_id, args.name, args.value)
+        return [f"{args.name}: {_show(old)} -> {_show(new)}"]
 
     user_id = provisioning.find_guard_id(engine, tenant_id, args.user)
     if user_id is None:

@@ -18,11 +18,14 @@ Source of truth: `docs/design.md` (design) and `docs/decisions/` (one short file
 2. The audit trail is append-only with a per-tenant SHA-256 hash chain. No personal data in audit payloads. Never update or delete audit rows.
 3. Every gate action (check-in, check-out, approve, force-out) takes an `Idempotency-Key`. Status changes are conditional updates. Only `checked_in` counts as on site.
 4. Photos are uploaded first (`POST /photos`) and referenced by a token.
+   Upload through `app/providers/photos.py`; the local-disk store is for `APP_ENV=local` only.
 5. Each visit stores its own snapshot of name and company. Never rewrite history from the profile.
 6. OTP is a client setting at check-in and at check-out (default off). Policy changes apply immediately to every visit. Override needs a reason code, a note and a photo.
-7. Never log PINs, OTPs, backup codes or tokens.
+   Read client settings with `load_settings` inside the action's transaction. Never cache them (decision 0009).
+7. Never log PINs, OTPs, backup codes, tokens, mobile numbers or photo contents. Never put a mobile in a URL: access logs print it.
 8. No secrets in git. Config comes from environment variables; `.env.example` holds fake values only.
 9. Every feature ships with tests. Tests run against a real PostgreSQL, not a mock.
+10. Mobile numbers go through `app/mobile.py`; no other code may assume a country code.
 
 ## Frontend rules
 - No hard-coded user-visible text in components. Every text is in `src/i18n/en.js` and `src/i18n/hi.js`, with the same keys. A new backend error code needs a message in both.
@@ -32,6 +35,7 @@ Source of truth: `docs/design.md` (design) and `docs/decisions/` (one short file
 ## Commands
 - `make setup`: install everything. `make dev`: run database, backend and frontend.
 - `make test`, `make test-frontend`, `make lint`, `make migrate`.
+- `python -m app.cli set-setting`: change a client setting (see README). Every change is audited.
 Use these instead of ad hoc commands.
 
 ## Working agreement

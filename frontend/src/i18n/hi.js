@@ -78,6 +78,29 @@ export default {
   'error.user_not_found': 'यह यूज़र नहीं मिला।',
   'error.validation_error': 'कुछ जानकारी सही नहीं भरी है। देखकर फिर से कोशिश करें।',
 
+  // Codes from visitor entry
+  'error.country_code_not_allowed': 'इस देश के नंबर यहाँ नहीं चलते।',
+  'error.host_not_found': 'यह होस्ट उपलब्ध नहीं है। दूसरा होस्ट चुनें या खाली छोड़ दें।',
+  'error.idempotency_key_expired': 'यह एंट्री एक दिन से पहले भेजी जा चुकी है। नई एंट्री शुरू करें।',
+  'error.idempotency_key_reused':
+    'यह एंट्री दूसरी जानकारी के साथ भेजी जा चुकी है। नई एंट्री शुरू करें।',
+  'error.mobile_invalid': 'यह मोबाइल नंबर सही नहीं है। देखकर फिर से डालें।',
+  'error.otp_not_required': 'अभी OTP की ज़रूरत नहीं है। इसके बिना आगे बढ़ें।',
+  'error.otp_required': 'पहले विज़िटर का OTP डालें।',
+  'error.otp_token_invalid':
+    'यह OTP पुराना है, इस्तेमाल हो चुका है या दूसरे नंबर का है। नया OTP भेजें।',
+  'error.override_too_early': 'OTP के बिना आगे बढ़ने से पहले OTP फिर से भेजें या एक मिनट रुकें।',
+  'error.photo_invalid': 'यह फ़ोटो पुरानी है या इस्तेमाल हो चुकी है। नई फ़ोटो लें।',
+  'error.photo_too_large': 'फ़ोटो बहुत बड़ी है। फिर से फ़ोटो लें।',
+  'error.photo_type_invalid': 'यह JPEG फ़ोटो नहीं है। नई फ़ोटो लें।',
+  'error.visitor_not_found': 'यह विज़िटर नहीं मिला। नए व्यक्ति के रूप में जोड़ें।',
+  'error.visitor_otp_expired': 'यह OTP पुराना हो गया है। नया OTP भेजें।',
+  'error.visitor_otp_invalid': 'OTP ग़लत है। विज़िटर से पूछकर फिर से डालें।',
+  'error.visitor_otp_rate_limited':
+    'बहुत सारे OTP भेजे जा चुके हैं, इसलिए नया OTP नहीं भेजा गया। एक घंटे बाद कोशिश करें।',
+  'error.visitor_otp_too_many_attempts': 'कई बार ग़लत OTP डाला गया। नया OTP भेजें।',
+  'error.visitor_sms_unavailable': 'OTP नहीं भेजा जा सका। फिर से कोशिश करें।',
+
   // Found by the app itself
   'error.current_pin_wrong': 'अभी का PIN ग़लत है।',
   'error.network_error': 'नेटवर्क नहीं है। इंटरनेट कनेक्शन देखें और फिर से कोशिश करें।',

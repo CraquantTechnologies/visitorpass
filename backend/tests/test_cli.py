@@ -78,6 +78,6 @@ def test_errors_are_short_and_name_the_rule(
     user = ("create-user", "--tenant", world.tenant_code, "--role", "guard", "--code", "g9")
     assert "needs --site and --mobile" in fail(*user, "--name", "x")
     bad = fail(*user, "--name", "x", "--site", str(world.site_id), "--mobile", "12345")
-    assert "not an Indian mobile" in bad
+    assert "not a mobile number" in bad
     assert "12345" not in bad
     assert "no guard" in fail("reset-pin", "--tenant", world.tenant_code, "--user", "nobody")
