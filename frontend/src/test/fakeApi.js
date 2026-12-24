@@ -8,6 +8,7 @@ const GATES = [
   { id: 'gate-back', name: 'Back gate' },
   { id: 'gate-main', name: 'Main gate' },
 ];
+export const VISITOR_OTP = '615243';
 
 /**
  * An in-memory stand-in for the backend, behind fetch. It keeps the rules the app depends on:
@@ -15,7 +16,7 @@ const GATES = [
  */
 export function installFakeApi() {
   const api = {
-    calls: [], // { path, body, token } of every request
+    calls: [], // { path, body, token, headers } of every request
     otpStatus: 'sent',
     mustChangePin: false,
     pin: GUARD.pin,
@@ -25,11 +26,19 @@ export function installFakeApi() {
     issued: [], // every token handed out
     overrides: {}, // path -> () => Response | Error, used once
     offline: false,
+    otpRequired: false, // the client's OTP policy at check-in
+    visitors: [], // profiles the lookup finds
+    visits: new Map(), // Idempotency-Key -> { sent, visit }
 
     count: (path) => api.calls.filter((call) => call.path === path).length,
     failNext: (path, ...replies) => {
       api.overrides[path] = replies;
     },
+    /** The server does the work, but the reply never arrives. */
+    loseReply: (path) => {
+      lost.add(path);
+    },
+    bodies: (path) => api.calls.filter((call) => call.path === path).map((call) => call.body),
     /** A session as if the guard had signed in earlier; only the refresh token is stored. */
     resume: () => {
       const tokens = issue();
@@ -41,6 +50,7 @@ export function installFakeApi() {
     },
   };
 
+  const lost = new Set();
   let serial = 0;
   function newToken(kind) {
     serial += 1;
@@ -110,15 +120,61 @@ export function installFakeApi() {
       return json({ access_token: api.session.access, token_type: 'bearer' });
     },
   };
+  /** A refusal if the client wants an OTP and this token is not a live one. */
+  function checkOtp(token) {
+    if (!api.otpRequired) return null;
+    if (!token) return problem(403, 'otp_required');
+    return visitorTokens.has(token) ? null : problem(403, 'otp_token_invalid');
+  }
+  const visitorTokens = new Set();
+  function visitorToken(overridden) {
+    const token = newToken('visitor');
+    visitorTokens.add(token);
+    return json({ otp_token: token, overridden });
+  }
+
+  Object.assign(signedIn, {
+    '/visitors/lookup': (body) => checkOtp(body.otp_token) ?? json({ visitors: api.visitors }),
+    '/otp/send': () => json({ otp: 'sent' }),
+    '/otp/verify': (body) =>
+      body.otp === VISITOR_OTP ? visitorToken(false) : problem(400, 'visitor_otp_invalid'),
+    '/otp/override': () =>
+      api.otpRequired ? visitorToken(true) : problem(409, 'otp_not_required'),
+    '/photos': () =>
+      json({ photo_token: newToken('photo'), expires_at: '2026-12-23T08:00:00Z' }, 201),
+    '/visits': (body, headers) => {
+      const key = headers['Idempotency-Key'];
+      const sent = JSON.stringify(body);
+      const known = api.visits.get(key);
+      if (known) {
+        return known.sent === sent
+          ? json(known.visit, 201)
+          : problem(409, 'idempotency_key_reused');
+      }
+      if (api.shift === null) return problem(409, 'no_open_shift');
+      const refusal = checkOtp(body.otp_token);
+      if (refusal) return refusal;
+      visitorTokens.delete(body.otp_token);
+      const visit = {
+        id: `visit-${api.visits.size + 1}`,
+        status: 'checked_in',
+        gate_id: api.shift.gate_id,
+        check_in_at: '2026-12-23T07:15:00Z',
+      };
+      api.visits.set(key, { sent, visit });
+      return json(visit, 201);
+    },
+  });
   const allowedBeforePinChange = ['/auth/logout', '/auth/change-pin'];
 
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url, options = {}) => {
       const path = url.replace('/api/v1', '');
-      const body = options.body ? JSON.parse(options.body) : undefined;
+      const isForm = options.body instanceof FormData;
+      const body = options.body && !isForm ? JSON.parse(options.body) : options.body;
       const token = options.headers?.Authorization?.replace('Bearer ', '');
-      api.calls.push({ path, url, body, token });
+      api.calls.push({ path, url, body, token, headers: options.headers });
       await Promise.resolve();
 
       if (api.offline) throw new TypeError('Failed to fetch');
@@ -133,7 +189,9 @@ export function installFakeApi() {
       if (api.mustChangePin && !allowedBeforePinChange.includes(path)) {
         return problem(403, 'pin_change_required');
       }
-      return signedIn[path](body);
+      const reply = signedIn[path](body, options.headers);
+      if (lost.delete(path)) throw new TypeError('Failed to fetch');
+      return reply;
     }),
   );
   return api;

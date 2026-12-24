@@ -47,10 +47,75 @@ export default {
   'gates.none': 'No gate is set up for your site. Ask an admin.',
 
   'home.title': 'You are on shift',
+  'home.newVisitor': 'New visitor',
   'home.guard': 'Guard',
   'home.gate': 'Gate',
   'home.shiftStart': 'Shift started',
   'home.endShift': 'End shift and sign out',
+
+  'entry.cancel': 'Cancel this entry',
+  'entry.continue': 'Continue',
+  'entry.optional': '{label} (optional)',
+
+  'mobile.title': 'Visitor’s mobile',
+  'mobile.label': 'Mobile number',
+  'mobile.help': '10 digits for India. For another country, start with + and the country code.',
+
+  'otp.title': 'Visitor’s OTP',
+  'otp.help': 'Ask the visitor for the 6-digit OTP sent to their mobile.',
+  'otp.label': 'OTP',
+  'otp.send': 'Send code',
+  'otp.sendAgain': 'Send code again',
+  'otp.sentAgain': 'A new code was sent. The old one no longer works.',
+  'otp.override': 'Continue without OTP',
+  'otp.overrideHelp': 'This is recorded and the company can see it.',
+  'otp.reason': 'Reason',
+  'otp.chooseReason': 'Choose a reason',
+  'otp.reason.sms_not_received': 'The SMS did not arrive',
+  'otp.reason.phone_off_or_no_signal': 'Phone is off or has no signal',
+  'otp.reason.other': 'Other',
+  'otp.note': 'Note: what happened?',
+
+  'pick.title': 'Who is it?',
+  'pick.new': 'New person',
+
+  'photo.title': 'Visitor’s photo',
+  'photo.consent': 'The visitor agrees',
+  'photo.take': 'Open camera',
+  'photo.retake': 'Take again',
+  'photo.use': 'Use this photo',
+  'photo.alt': 'Photo of the visitor',
+
+  'details.title': 'Visitor’s details',
+  'details.name': 'Name',
+  'details.company': 'Company',
+  'details.type': 'Visitor type',
+  'details.chooseType': 'Choose a type',
+  'details.type.visitor': 'Visitor',
+  'details.type.vendor': 'Vendor',
+  'details.type.contractor': 'Contractor',
+  'details.type.delivery': 'Delivery',
+  'details.type.interview': 'Interview',
+  'details.type.other': 'Other',
+  'details.purpose': 'Purpose of visit',
+  'details.idType': 'ID',
+  'details.noId': 'No ID',
+  'details.id.aadhaar': 'Aadhaar',
+  'details.id.pan': 'PAN',
+  'details.id.driving_licence': 'Driving licence',
+  'details.id.voter_id': 'Voter ID',
+  'details.id.passport': 'Passport',
+  'details.id.other': 'Other',
+  'details.idLast4': 'Last 4 characters of the ID',
+  'details.submit': 'Check in',
+  'details.newEntry': 'Start a new entry',
+
+  'pass.title': 'Visitor pass',
+  'pass.checkedIn': 'Checked in',
+  'pass.name': 'Name',
+  'pass.time': 'Time',
+  'pass.next': 'Next visitor',
+  'pass.home': 'Home',
 
   // Codes from the backend
   'error.account_locked':
@@ -84,7 +149,7 @@ export default {
   'error.idempotency_key_expired':
     'This entry was already sent more than a day ago. Start a new entry.',
   'error.idempotency_key_reused':
-    'This entry was already sent with other details. Start a new entry.',
+    'This entry may already have been saved. Check before you register this visitor again.',
   'error.mobile_invalid': 'This mobile number is not correct. Check it and try again.',
   'error.otp_not_required': 'An OTP is not needed now. Continue without it.',
   'error.otp_required': 'The visitor must enter an OTP first.',
@@ -105,6 +170,7 @@ export default {
   // Found by the app itself
   'error.current_pin_wrong': 'The current PIN is wrong.',
   'error.network_error': 'No network. Check the internet connection and try again.',
+  'error.photo_unreadable': 'This photo could not be opened. Take it again.',
   'error.pin_mismatch': 'The two new PINs do not match. Enter the new PIN again.',
   'error.signout_unconfirmed':
     'You are signed out on this phone, but the server could not be reached. Your shift stays open until your next sign-in.',

@@ -18,9 +18,15 @@ export function errorCode(error) {
   return error instanceof ApiError ? error.code : 'unknown';
 }
 
-export async function send(path, { method = 'GET', body, token, timeoutMs = TIMEOUT_MS } = {}) {
-  const headers = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+/** body is sent as JSON, or as a form upload if it is FormData. */
+export async function send(
+  path,
+  { method = 'GET', body, token, headers: extra, timeoutMs = TIMEOUT_MS } = {},
+) {
+  const headers = { ...extra };
+  // For a form the browser sets the type itself, because it holds the boundary between parts.
+  const isJson = body !== undefined && !(body instanceof FormData);
+  if (isJson) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = `Bearer ${token}`;
 
   let response;
@@ -28,7 +34,7 @@ export async function send(path, { method = 'GET', body, token, timeoutMs = TIME
     response = await fetch(`${BASE_URL}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: isJson ? JSON.stringify(body) : body,
       cache: 'no-store',
       // A weak connection can hang for minutes; the guard needs an answer sooner.
       signal: AbortSignal.timeout(timeoutMs),

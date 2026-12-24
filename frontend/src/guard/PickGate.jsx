@@ -7,9 +7,9 @@ import Screen from './Screen.jsx';
 import SignOutButton from './SignOutButton.jsx';
 import { useAction } from './useAction.js';
 
-export default function PickGate({ onStarted, onSignedOut }) {
+export default function PickGate({ notice = null, onStarted, onSignedOut }) {
   const { t } = useLanguage();
-  const { busy, error, setError, run } = useAction();
+  const { busy, error, setError, run } = useAction(notice);
   const [gates, setGates] = useState(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -50,8 +50,8 @@ export default function PickGate({ onStarted, onSignedOut }) {
 
   return (
     <Screen title={t('gates.title')} error={error}>
-      {gates === null && !error && <p>{t('common.wait')}</p>}
-      {gates === null && error && (
+      {gates === null && (!error || error === notice) && <p>{t('common.wait')}</p>}
+      {gates === null && error && error !== notice && (
         <button
           type="button"
           className="primary"

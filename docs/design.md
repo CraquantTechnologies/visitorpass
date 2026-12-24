@@ -117,7 +117,7 @@ A wrong code sends the guard to Resend; only after two sends can he override, an
 
 **After verification**
 
-1. The guard enters name, company, visitor type and purpose, an optional host and optional ID (type and last 4 characters), takes the photo (uploaded first and referenced by a token), and the visitor accepts the consent text.
+1. The guard enters name, company, visitor type and purpose, an optional host and optional ID (type and last 4 characters), and takes the photo (uploaded first and referenced by a token). The visitor accepts the consent text before the photo.
 2. Approval has three paths: none needed; the guard approves and records the method (phone, in person, other) and a note; or the guard sends the host an SMS link and the visit waits as `pending_approval`. The guard can resend the link while the request is pending. On the link the host can approve now, approve from a later time (for example in 30 minutes or 1 hour), or reject. A later-time approval makes the visit `approved` with a not-before time; the guard checks the visitor in once that time arrives, or earlier with a recorded note, and can cancel the visit. The system does not tell the visitor; the guard does.
 3. The visit becomes `checked_in` and the guard's screen shows the pass summary (visit ID, name, host, time). Only `checked_in` counts as on site. A QR or printed pass is a later module.
 4. If the host rejects, the visit becomes `rejected` and the guard sees it on the pending list. A host request with no answer becomes `expired` after the time the client sets.
@@ -303,7 +303,7 @@ The React 18 and Vite frontend is kept. The Node and Express backend in the prot
 | --- | --- |
 | API client (`api.js`) | Point at `/api/v1`; generate a typed client from the OpenAPI spec; attach tokens, refresh on 401, send `Idempotency-Key` on visit creation |
 | Routes | Hide later-module routes (Scan, E-Pass, Pre-register, Kiosk, SOS, Blacklist, Outbox) behind feature flags that default off; code stays in the repository |
-| Walk-in form | Order: mobile, OTP (when required), profile pick or new person, details, photo and consent, approval choice. ID fields optional (type and last 4). Approval choice: no host, guard approves with a method and note, or send host link, with resend while pending |
+| Walk-in form | Order: mobile, OTP (when required), profile pick or new person, consent and photo, details, approval choice (with the approval step). ID fields optional (type and last 4). The host picker comes with step 4 or 5 (decision 0010). Approval choice: no host, guard approves with a method and note, or send host link, with resend while pending |
 | OTP override | Only where OTP is required: after two sends or 60 seconds, show Override with reason codes and a note; photo becomes mandatory |
 | Check-out | New screen: type mobile, see the confirm card, pick the visit if several are open, search by visit ID or name; an OTP step where the client requires it. Force out with a reason is available to guards and admins |
 | Host approval | Public route `/a/:token`, no login, mobile-first, one decision per link |
@@ -317,7 +317,7 @@ The React 18 and Vite frontend is kept. The Node and Express backend in the prot
 
 New screens after the review: shift start (pick a gate) and end, profile picker, host approval with a wait time, approval and override reports, guard device list, backup code and PIN reset.
 
-**Guard screens (built in slice 2b, under `/guard`)**
+**Guard screens (built in slices 2b and 3b, under `/guard`)**
 
 | Screen | What it does |
 | --- | --- |
@@ -325,9 +325,15 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | One-time code | The 6-digit OTP, or a backup code. Opens on the backup code when no OTP could be sent. No resend: Back and the PIN send a new OTP |
 | Change PIN | Only with a temporary PIN: the current PIN, then the new one twice. Only this and sign-out are possible |
 | Pick a gate | The gates from `GET /gates`; tapping one starts the shift. Skipped when a shift is already open |
-| Home | Guard, gate, shift start, and "End shift and sign out". A placeholder until the check-in screens |
+| Home | "New visitor", guard, gate, shift start, and "End shift and sign out" |
+| Visitor's mobile | One number; the lookup then decides what comes next |
+| Visitor's OTP | Only when the server asks for it. The 6-digit OTP, "Send code again", and "Continue without OTP" (reason and note) once the override is open |
+| Who is it? | The profiles stored for the mobile, or a new person. Skipped when there are none |
+| Visitor's photo | The notice and its tick box, then the phone's camera, a preview and "Take again" |
+| Visitor's details | Name, company, visitor type, purpose, optional ID type and last 4 characters, and "Check in" |
+| Visitor pass | "Checked in", name, photo, gate and time, then "Next visitor" |
 
-An English and हिन्दी switch is on every screen and is remembered on the device. While the app asks the server where the guard is up to, it shows a short loading screen with a retry button if that fails. Session handling is in decision 0008.
+An English and हिन्दी switch is on every screen and is remembered on the device. While the app asks the server where the guard is up to, it shows a short loading screen with a retry button if that fails. Session handling is in decision 0008, and visitor entry in decision 0010.
 
 ## Deployment and environments on Azure India
 
