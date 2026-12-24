@@ -12,6 +12,7 @@ from app.db import tenant_session
 from app.providers.sms import DeliveryReceipt, SendResult, SmsProviderError
 from app.security import AccessClaims, new_access_token
 from app.services import provisioning
+from app.services.tenant_settings import set_setting
 
 
 @dataclass(frozen=True)
@@ -108,8 +109,14 @@ class World:
 
     # requests
 
-    def post(self, path: str, body: Any = None, token: str | None = None) -> httpx.Response:
-        headers = bearer(token) if token else {}
+    def post(
+        self,
+        path: str,
+        body: Any = None,
+        token: str | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> httpx.Response:
+        headers = (headers or {}) | (bearer(token) if token else {})
         response: httpx.Response = self.client.post(f"/api/v1{path}", json=body, headers=headers)
         return response
 
@@ -155,6 +162,10 @@ class World:
 
     def refresh(self, refresh_token: str) -> httpx.Response:
         return self.post("/auth/refresh", {"refresh_token": refresh_token})
+
+    def set(self, name: str, value: str) -> None:
+        """Change a client setting, as the command-line tool does."""
+        set_setting(self.owner_engine, self.tenant_id, name, value)
 
     def admin_token(self) -> str:
         return mint_admin_token(self.tenant_id, self.admin_id)

@@ -11,7 +11,7 @@ Phase 1 is a guard-operated digital visitor register for factories and offices, 
 - A guard registers any visitor in about a minute: mobile, OTP, name, purpose, optional host, photo.
 - OTP at check-in and at check-out is a client setting, off by default for a new client. Check-out is a lookup by mobile number with a confirm card.
 - Host is optional. Approval is optional: the guard approves himself and records how (phone call, in person), or sends the host an SMS link. The host can approve now, approve from a later time, or reject.
-- ID is optional; only the type and last 4 digits are stored when given.
+- ID is optional; only the type and last 4 characters (letters or digits) are stored when given.
 - Every action is written to an audit trail the client admin can search and export.
 
 **In scope (Phase 1)**
@@ -60,23 +60,23 @@ Every table carries `tenant_id`. Isolation is enforced twice: the API sets the t
 
 | Table | Holds | Notes |
 | --- | --- | --- |
-| `tenants` | client company, sign-in code, plan, retention days, OTP policy, guard session length, feature flags | settings in one JSON column; flags default off |
+| `tenants` | client company, sign-in code, plan, retention days, OTP policy, allowed country codes, guard session length, feature flags | settings in one JSON column, changed only by the owner role; flags default off. Built so far: `otp_at_check_in`, `otp_at_check_out`, `allowed_country_codes` |
 | `sites`, `gates` | factory or office, and its gates | a tenant has one or more sites |
 | `users` | guards and admins: role, name, site, registered mobile, PIN hash, active | PIN hashed with argon2; lockout after 5 wrong tries |
 | `hosts` | name, mobile, email, department, active | optional on a visit |
 | `visitors` | visitor profiles: one or more per tenant and mobile, each with name, company, last visit | not unique on (`tenant_id`, `mobile`): several people can share a mobile, and the guard picks a profile or adds a new person |
 | `visits` | the core record, see below | one row per entry |
-| `otp_challenges` | mobile, HMAC of the code, expiry, attempts, verified time | 5-minute expiry, 3 attempts, code never stored in clear |
+| `otp_challenges` | purpose (guard sign-in or visitor check-in), mobile, HMAC of the code, expiry, attempts, verified time, override reason and note, used time | 5-minute expiry, 3 attempts, code never stored in clear |
 | `sms_log` | template, provider, provider message ID, delivery status | drives billing and the delivery report |
 | `audit_events` | append-only event trail | see Audit trail |
 
-Also stored: `shifts` (guard, gate, start, end, how it ended), `guard_devices` (device, last seen, revoked) and `backup_codes` (hashed, single use, expiring). Changes to OTP policy are recorded in the audit trail. Every tenant-owned table, including these, has row-level security.
+Also stored: `shifts` (guard, gate, start, end, how it ended), `guard_devices` (device, last seen, revoked), `backup_codes` (hashed, single use, expiring), `photo_uploads` (guard, storage path, size, expiry, used time) and `idempotency_keys` (guard, key, request hash, response, expiry). Changes to OTP policy are recorded in the audit trail. Every tenant-owned table, including these, has row-level security.
 
 **`visits` columns**
 
-- Who and where: `visitor_id`, `visitor_name` and `visitor_company` (a snapshot stored on the visit, so history is never overwritten), `site_id`, `gate_id`, `shift_id`, `visitor_type`, `purpose`, `host_id` (nullable)
+- Who and where: `visitor_id`, `visitor_name` and `visitor_company` (a snapshot stored on the visit, so history is never overwritten), `site_id`, `gate_id`, `shift_id`, `visitor_type` (`visitor`, `vendor`, `contractor`, `delivery`, `interview` or `other`; checked by the app, not the database), `purpose`, `host_id` (nullable)
 - Status: `pending_approval`, `approved`, `checked_in`, `checked_out`, `rejected`, `cancelled`, `expired` (transitions are in the table below; only `checked_in` counts as on site)
-- Approval: `approval_method` (`none`, `guard_phone`, `guard_in_person`, `guard_other`, `host_link`), `approved_by`, `approved_at`, `approval_note`, `not_before` (set when the host approves from a later time), `approval_expires_at`
+- Approval: `approval_method` (`none`, `guard_phone`, `guard_in_person`, `guard_other`, `host_link`), `approved_by`, `approved_at`, `approval_note`, `not_before` (set when the host approves from a later time), `approval_expires_at`. Only `approval_method` exists so far; the others come with the approval step
 - Verification: `otp_status_in` and `otp_status_out`, each one of `verified`, `overridden`, `failed`, `not_required`; `otp_verified_at`, `otp_override_reason`, `otp_override_note`
 - Evidence: `photo_path` in blob storage, `id_type` and `id_last4` (both nullable), `consent_version`, `consent_at`
 - Movement: `check_in_at`, `check_out_at`, `check_out_by`, `check_out_method` (`mobile_lookup`, `force_out`), `force_out_reason`
@@ -104,19 +104,20 @@ A wrong code sends the guard to Resend; only after two sends can he override, an
 **OTP rules**
 
 - Six-digit code, valid 5 minutes, 3 wrong attempts and the code is dead. Stored only as an HMAC.
-- Limits per mobile and per device stop abuse of `/otp/send`.
+- Limits per mobile (5 an hour) and per device (60 an hour) stop abuse of `/otp/send`. They are separate from the guard sign-in limits.
+- An OTP token is good for one visit, by the guard who asked for it. See decision 0009.
 - A returning visitor gets a fresh OTP on every visit when OTP is required. After the mobile is entered (and verified when OTP is on) the guard sees the profiles stored for it and picks one or adds a new person; with OTP off, names only are shown, with no visit history. Each visit keeps its own snapshot of name and company.
 
 **Override rules**
 
-- Offered after two sends or 60 seconds without a verified code.
+- Offered after two sends, or 60 seconds after the first send, without a verified code; the server enforces it.
 - Reason codes: `sms_not_received`, `phone_off_or_no_signal`, `other`. A note is required; the photo is mandatory. The override exists only where the client requires OTP, and is allowed by default whenever OTP is required.
 - The visit stores `otp_override_reason`. The admin dashboard shows overrides per site per day, and the audit trail records `otp.override`.
 - The mobile number is still required, because check-out is a lookup by mobile.
 
 **After verification**
 
-1. The guard enters name, company, visitor type and purpose, an optional host and optional ID (type and last 4 digits), takes the photo (uploaded first and referenced by a token), and the visitor accepts the consent text.
+1. The guard enters name, company, visitor type and purpose, an optional host and optional ID (type and last 4 characters), takes the photo (uploaded first and referenced by a token), and the visitor accepts the consent text.
 2. Approval has three paths: none needed; the guard approves and records the method (phone, in person, other) and a note; or the guard sends the host an SMS link and the visit waits as `pending_approval`. The guard can resend the link while the request is pending. On the link the host can approve now, approve from a later time (for example in 30 minutes or 1 hour), or reject. A later-time approval makes the visit `approved` with a not-before time; the guard checks the visitor in once that time arrives, or earlier with a recorded note, and can cancel the visit. The system does not tell the visitor; the guard does.
 3. The visit becomes `checked_in` and the guard's screen shows the pass summary (visit ID, name, host, time). Only `checked_in` counts as on site. A QR or printed pass is a later module.
 4. If the host rejects, the visit becomes `rejected` and the guard sees it on the pending list. A host request with no answer becomes `expired` after the time the client sets.
@@ -144,7 +145,7 @@ The audit trail is a Phase 1 feature because it is what lets a client check ever
 - Actor types are `guard`, `admin`, `host_link` (a host acting from an SMS link) and `system`.
 - The application's database role has INSERT and SELECT only on this table, and a trigger rejects UPDATE and DELETE. Only the retention job, running as a separate role, may delete rows past their retention date.
 - Each row stores `prev_hash` and `hash` (SHA-256 over the previous hash and the row's canonical content), chained per tenant. A nightly job and an admin "verify" button recompute the chain and report the first broken row.
-- Events store ids and codes only, never mobile numbers, names, free-text notes, photos or ID digits, so the audit trail can be kept longer than the visit records. The retention period for audit rows is a tenant setting; the default is one year, and a client can set up to three years.
+- Events store ids and codes only, never mobile numbers, names, free-text notes, photos or ID characters, so the audit trail can be kept longer than the visit records. The retention period for audit rows is a tenant setting; the default is one year, and a client can set up to three years.
 - Events are written in the same database transaction as the change they describe, so an action cannot succeed without its trail.
 - Anchoring: a daily copy of each tenant’s chain head is written to write-once storage outside the main database, so a rewritten chain no longer matches. When the purge job deletes old rows it stores a checkpoint hash, and verification starts from that checkpoint. Audit payloads hold no personal data.
 - Changes to OTP policy and other settings are audited with the old and new values and take effect immediately for every visit, including visitors already inside.
@@ -177,9 +178,9 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | OTP | `POST /otp/send` | guard | send OTP to a mobile; rate limited |
 | OTP | `POST /otp/verify` | guard | check code; returns a 15-minute `otp_token` bound to that mobile |
 | OTP | `POST /otp/override` | guard | reason code + note; returns an `otp_token` flagged as overridden |
-| Visitor | `GET /visitors/lookup?mobile=` | guard | prefill name and company for a returning visitor (needs a valid `otp_token`) |
-| Visit | `POST /visits` | guard | create the visit from the `otp_token` and form; returns `checked_in` or `pending_approval` |
-| Visit | `POST /visits/{id}/photo` | guard | upload the compressed photo |
+| Visitor | `POST /visitors/lookup` | guard | profiles for a mobile. Where OTP is required it needs a valid `otp_token`, and company is shown only after a verified OTP, not after an override. Names only where OTP is off. The mobile is in the body because access logs print URLs |
+| Visit | `POST /photos` | guard | upload the compressed JPEG (500 KB at most); returns a token for one visit, valid 1 hour |
+| Visit | `POST /visits` | guard | create the visit from the photo token, the `otp_token` where required, and the form; needs an open shift; returns `checked_in` or, once approval is built, `pending_approval` |
 | Approval | `POST /visits/{id}/approve` | guard | record method (`guard_phone`, `guard_in_person`, `guard_other`) and note |
 | Approval | `POST /visits/{id}/send-approval-link` | guard | SMS the host a single-use link |
 | Approval | `POST /visits/{id}/check-in` | guard | complete entry after approval |
@@ -200,8 +201,8 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 - Guard sign-in adds an OTP step (`POST /auth/otp/send`, `POST /auth/otp/verify`), or a one-time backup code issued by an admin (`POST /admin/users/{id}/backup-code`); `POST /admin/users/{id}/reset-pin` resets a PIN.
 - `POST /shifts/start` (picks the gate) and `POST /shifts/end`; every visit stores its shift.
 - `GET /gates` returns the ID and name of the active gates at the signed-in guard's own site, the same gates `POST /shifts/start` accepts. The list is short, so it has no pagination. `GET /me` returns the guard's name and open shift (gate and start time), or no shift. Both are for guards only, read-only and not audited.
-- `POST /photos` uploads the photo first and returns a token that `POST /visits` references; it replaces `POST /visits/{id}/photo`. Unused uploads are deleted by a cleanup job.
-- `GET /visitors?mobile=` returns the profiles for a mobile; `POST /visits` takes a profile ID or a new person.
+- `POST /photos` uploads the photo first and returns a token that `POST /visits` references. Unused uploads are deleted by a cleanup job.
+- `POST /visitors/lookup` returns the profiles for a mobile; `POST /visits` takes a profile ID or a new person. Without an ID, the same mobile and name reuses the profile.
 - `POST /visits/{id}/resend-link` and `POST /visits/{id}/cancel`.
 - The host decision accepts `approve_from` (a later time) as well as approve and reject.
 - `GET /admin/reports/approvals` (per guard and per host, filterable by date and site) and `GET /admin/reports/overrides`; `GET /admin/devices` and `POST /admin/devices/{id}/revoke` list devices and revoke one for the whole tenant.
@@ -226,8 +227,8 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 
 **Conventions**
 
-- `POST /visits` takes an `Idempotency-Key` header so a retry on a weak connection never creates a duplicate visit.
-- Mobiles are normalised to +91 format on input. Errors use one JSON problem format with a stable `code` the frontend translates.
+- `POST /visits` takes an `Idempotency-Key` header so a retry on a weak connection never creates a duplicate visit. The same key with another body is refused with 409.
+- Mobiles are normalised to E.164 on input (for example +919876543210). A number typed without a country code takes the first of the client's allowed codes; a code that is not allowed is refused. Errors use one JSON problem format with a stable `code` the frontend translates.
 - Lists use cursor pagination. Rate limits apply per mobile, per device and per tenant, tightest on `/otp/send`.
 - Host links carry a random 128-bit token, are stored hashed, work once, and expire after 2 hours (setting).
 
@@ -281,7 +282,7 @@ The client is the data fiduciary and Craquant is its processor. The contract sho
 | Obligation | Product behaviour |
 | --- | --- |
 | Notice and consent | Consent text shown and accepted before the photo is taken; `consent_version` and time stored on the visit |
-| Purpose limitation | Only name, mobile, optional company, photo, optional ID type and last 4 digits are collected |
+| Purpose limitation | Only name, mobile, optional company, photo, optional ID type and last 4 characters are collected |
 | Storage limitation | Visit retention days per tenant (default 180); audit retention one year by default, up to three; nightly purge of visits, photos and visitor rows; purge logged |
 | Access and correction | Admin can search a person by mobile, export their records, and delete them on request (audited) |
 | Security safeguards | Controls above; audit trail; role separation between guard and admin |

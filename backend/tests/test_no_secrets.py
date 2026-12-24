@@ -1,13 +1,17 @@
 """PINs, OTPs, backup codes and tokens never reach logs, the database or error replies."""
 
+import base64
 import logging
+import re
 
 import pytest
 from pydantic import ValidationError
 
 from app.settings import Settings
-from tests.helpers import World
+from tests.entry import JPEG, NOTE, Entry
+from tests.helpers import World, wrong
 from tests.test_auth_isolation import TABLES
+from tests.test_visit_isolation import TABLES as VISIT_TABLES
 
 LONG_A = "a" * 32
 LONG_B = "b" * 32
@@ -43,6 +47,62 @@ def test_no_secret_is_logged_or_stored(world: World, caplog: pytest.LogCaptureFi
             assert f'"{secret}"' not in text
             assert f"'{secret}'" not in text
     assert world.guard.mobile not in caplog.text
+
+
+def test_visitor_entry_logs_nothing_personal(
+    entry: Entry, caplog: pytest.LogCaptureFixture, capfd: pytest.CaptureFixture[str]
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    world = entry.world
+    world.set("otp_at_check_in", "true")
+    entry.send()
+    codes = [world.sms.last_code, wrong(world.sms.last_code)]
+    entry.verify(codes[1])
+    tokens = [entry.verify(codes[0]).json()["otp_token"]]
+    entry.lookup(tokens[0])
+    assert entry.visit(otp_token=tokens[0]).status_code == 201
+    world.sms.fail = True
+    entry.send()
+    entry.send()
+    tokens.append(entry.override().json()["otp_token"])
+    body = entry.body(otp_token=tokens[1], id_type="pan", id_last4="391k")
+    assert entry.post_visit(body).status_code == 201
+    # Refused requests must not echo what was typed either.
+    replies = [
+        entry.post_visit(body | {"visitor_type": entry.mobile}).text,
+        entry.post_visit(body | {"id_last4": "391k-"}).text,
+        entry.lookup(mobile=entry.mobile + "x").text,
+        entry.send(entry.mobile * 5).text,
+    ]
+    assert "SMS provider fake failed" in caplog.text
+
+    printed = capfd.readouterr()
+    output = "\n".join([caplog.text, printed.out, printed.err, *replies])
+    assert entry.mobile.removeprefix("+91") not in output
+    photo = [JPEG.decode("latin1")[4:-2], base64.b64encode(JPEG).decode()[:40]]
+    for secret in (
+        *tokens,
+        *photo,
+        "Meera Nair",
+        "Nair Tools",
+        "Quarterly service",
+        NOTE,
+        "391K",
+        "391k",
+    ):
+        assert secret not in output
+    # Six digits can turn up by chance inside a UUID, so look for whole values.
+    for code in codes:
+        assert not re.search(rf"(?<![0-9a-f]){code}(?![0-9a-f])", caplog.text)
+
+    stored = "\n".join(
+        world.rows(f"SELECT string_agg(t::text, ' ') AS s FROM {table} t")[0].s or ""  # noqa: S608
+        for table in (*TABLES, *VISIT_TABLES, "audit_events")
+    )
+    for token in tokens:
+        assert token not in stored
+    for code in codes:
+        assert f",{code}," not in stored
 
 
 def test_validation_error_does_not_echo_the_pin(world: World) -> None:

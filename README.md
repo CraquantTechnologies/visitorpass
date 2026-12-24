@@ -60,9 +60,16 @@ vp create-user --tenant acme --role guard --code g1 --name "Ravi" --site SITE_ID
 vp create-user --tenant acme --role admin --code boss --name "Asha"
 vp reset-pin --tenant acme --user g1                         # new temporary PIN, clears a lockout
 vp issue-backup-code --tenant acme --user g1                 # stands in for the OTP once, for 1 hour
+vp set-setting --tenant acme --name otp_at_check_in --value true
+vp set-setting --tenant acme --name allowed_country_codes --value +91,+971
 ```
 
-With `SMS_BACKEND=console` the OTP is printed in the backend's terminal.
+`set-setting` changes one of `otp_at_check_in`, `otp_at_check_out` (both `false` by default) and
+`allowed_country_codes` (default `+91`; the first is used for a number typed without a code). A
+change applies at once to every visit and is written to the audit trail.
+
+With `SMS_BACKEND=console` the OTP is printed in the backend's terminal. Uploaded photos are kept in
+`backend/var/photos`, which git ignores; change it with `PHOTO_DIR`.
 
 An `.env` made before guard sign-in needs `JWT_SECRET` and `OTP_HMAC_KEY` (see `.env.example`).
 The backend does not start without them.

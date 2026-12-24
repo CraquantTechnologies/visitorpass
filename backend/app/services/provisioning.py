@@ -4,7 +4,6 @@ Shared by app.cli (owner role, actor system) and the admin endpoints (app role, 
 The app role has no INSERT on tenants, gates or users, so creating those works only as owner.
 """
 
-import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -14,23 +13,16 @@ from sqlalchemy.orm import Session
 
 from app.db import tenant_session
 from app.errors import Refusal
+from app.mobile import normalise_mobile
 from app.models import BackupCode, Gate, Site, Tenant, User
 from app.security import backup_code_digest, hash_pin, new_backup_code, new_pin, utcnow
 from app.services.audit import append_event
 from app.services.guards import SYSTEM, Actor, audit, clear_failures, lock_guard
 from app.services.sessions import revoke_user_sessions
+from app.services.tenant_settings import load_settings
 from app.settings import get_settings
 
 USER_NOT_FOUND = Refusal(404, "user_not_found")
-
-
-def normalise_mobile(value: str) -> str:
-    """Return an Indian mobile as +91 and ten digits, or raise ValueError."""
-    digits = re.sub(r"[\s-]", "", value)
-    match = re.fullmatch(r"(?:\+91|91|0)?([6-9][0-9]{9})", digits)
-    if match is None:
-        raise ValueError("not an Indian mobile number")
-    return f"+91{match.group(1)}"
 
 
 def _audit_created(
@@ -101,6 +93,7 @@ def create_user(
     user_id = uuid.uuid4()
     pin = new_pin() if role == "guard" else None
     with tenant_session(tenant_id, engine=engine) as session:
+        country_codes = load_settings(session, tenant_id).allowed_country_codes
         session.add(
             User(
                 id=user_id,
@@ -109,7 +102,7 @@ def create_user(
                 role=role,
                 user_code=user_code,
                 name=name,
-                mobile=normalise_mobile(mobile) if mobile else None,
+                mobile=normalise_mobile(mobile, country_codes) if mobile else None,
                 pin_hash=hash_pin(pin) if pin else None,
                 must_change_pin=pin is not None,
             )

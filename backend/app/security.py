@@ -84,6 +84,11 @@ def backup_code_digest(tenant_id: uuid.UUID, user_id: uuid.UUID, code: str) -> b
     return _keyed_digest("backup_code", str(tenant_id), str(user_id), normalised)
 
 
+def request_digest(action: str, body: str) -> bytes:
+    """Digest of a request body. Keyed, because the body holds names and part of an ID number."""
+    return _keyed_digest("request", action, body)
+
+
 def digests_match(a: bytes, b: bytes) -> bool:
     return hmac.compare_digest(a, b)
 
@@ -117,6 +122,19 @@ class AccessClaims(BaseModel):
     family_id: uuid.UUID | None = None
 
 
+class VisitorOtpClaims(BaseModel):
+    """A verified or overridden visitor OTP, good for one visit entered by this guard.
+
+    It points to the challenge and never holds the mobile, because a token can be decoded.
+    """
+
+    typ: Literal["visitor_otp"] = "visitor_otp"
+    tenant_id: uuid.UUID
+    user_id: uuid.UUID
+    challenge_id: uuid.UUID
+    overridden: bool
+
+
 class RefreshClaims(BaseModel):
     typ: Literal["refresh"] = "refresh"
     tenant_id: uuid.UUID
@@ -124,7 +142,7 @@ class RefreshClaims(BaseModel):
     jti: uuid.UUID
 
 
-Claims = PendingClaims | AccessClaims | RefreshClaims
+Claims = PendingClaims | AccessClaims | RefreshClaims | VisitorOtpClaims
 _claims_adapter: TypeAdapter[Claims] = TypeAdapter(Annotated[Claims, Field(discriminator="typ")])
 
 
@@ -135,7 +153,7 @@ def encode_token(claims: Claims, expires_at: datetime) -> str:
     return jwt.encode(payload, key, algorithm=_ALGORITHM)
 
 
-def decode_token[C: (PendingClaims, AccessClaims, RefreshClaims)](
+def decode_token[C: (PendingClaims, AccessClaims, RefreshClaims, VisitorOtpClaims)](
     kind: type[C], token: str
 ) -> C | None:
     """Return the claims if the token is genuine, unexpired and of this kind."""
@@ -155,6 +173,11 @@ def decode_token[C: (PendingClaims, AccessClaims, RefreshClaims)](
 
 def new_pending_token(claims: PendingClaims) -> str:
     minutes = get_settings().pending_token_minutes
+    return encode_token(claims, utcnow() + timedelta(minutes=minutes))
+
+
+def new_visitor_otp_token(claims: VisitorOtpClaims) -> str:
+    minutes = get_settings().visitor_otp_token_minutes
     return encode_token(claims, utcnow() + timedelta(minutes=minutes))
 
 

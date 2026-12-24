@@ -12,6 +12,7 @@ from app.models.auth import (
 )
 from app.models.base import Base
 from app.models.tenancy import Site, Tenant
+from app.models.visits import Host, IdempotencyKey, PhotoUpload, Visit, Visitor
 
 __all__ = [
     "AuditEvent",
@@ -20,9 +21,14 @@ __all__ = [
     "Base",
     "Gate",
     "GuardDevice",
+    "Host",
+    "IdempotencyKey",
     "OtpChallenge",
+    "PhotoUpload",
     "Shift",
     "Site",
     "Tenant",
     "User",
+    "Visit",
+    "Visitor",
 ]

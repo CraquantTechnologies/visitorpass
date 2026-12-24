@@ -12,6 +12,9 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
+# Photos stored by the local-disk backend
+backend/var/
+
 # Node and build output
 node_modules/
 dist/
