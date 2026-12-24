@@ -2,11 +2,13 @@ import { useLanguage } from '../i18n/context.js';
 import Screen from './Screen.jsx';
 import SignOutButton from './SignOutButton.jsx';
 
-/** Placeholder until the check-in screens of slice 3. */
-export default function Home({ status, onSignedOut }) {
+export default function Home({ status, onNewVisitor, onSignedOut }) {
   const { t, formatTime } = useLanguage();
   return (
     <Screen title={t('home.title')}>
+      <button type="button" className="primary" onClick={onNewVisitor}>
+        {t('home.newVisitor')}
+      </button>
       <dl>
         <dt>{t('home.guard')}</dt>
         <dd>{status.name}</dd>
@@ -17,7 +19,7 @@ export default function Home({ status, onSignedOut }) {
           <time dateTime={status.shift.started_at}>{formatTime(status.shift.started_at)}</time>
         </dd>
       </dl>
-      <SignOutButton label={t('home.endShift')} className="primary" onSignedOut={onSignedOut} />
+      <SignOutButton label={t('home.endShift')} onSignedOut={onSignedOut} />
     </Screen>
   );
 }

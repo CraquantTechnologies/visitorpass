@@ -56,7 +56,8 @@ button {
 }
 
 button,
-input {
+input,
+select {
   width: 100%;
   min-height: var(--target);
   padding: 0.5rem 0.75rem;
@@ -107,7 +108,12 @@ button.link {
   font-weight: 600;
 }
 
-.field input {
+select {
+  appearance: auto;
+}
+
+.field input,
+.field select {
   margin-top: 0.25rem;
 }
 
@@ -124,6 +130,48 @@ input.code {
   font-weight: 600;
   color: var(--error);
   background: var(--error-paper);
+}
+
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: var(--target);
+  font-weight: 600;
+}
+
+.tick input {
+  flex: none;
+  width: 2rem;
+  min-height: 2rem;
+}
+
+.notice {
+  padding: 0.75rem;
+  border: 2px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.photo {
+  display: block;
+  max-width: 100%;
+  max-height: 50vh;
+  margin: 0.75rem auto;
+  border-radius: 0.5rem;
+}
+
+.photo.small {
+  max-height: 12rem;
+}
+
+.checked-in {
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-align: center;
+  color: #ffffff;
+  background: #166534;
 }
 
 .hint {
@@ -187,13 +235,15 @@ input.code {
   font-size: 1rem;
 }
 
-.gates {
+.gates,
+.people {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.gates button {
+.gates button,
+.people button {
   min-height: 4.5rem;
   font-size: 1.2rem;
 }
@@ -217,4 +267,9 @@ dd {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.people small {
+  display: block;
+  font-weight: 400;
 }
