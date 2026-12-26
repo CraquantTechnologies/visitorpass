@@ -1,16 +1,43 @@
 """Application settings, read from environment variables only."""
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
+from string import Formatter
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, PositiveInt, SecretStr, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PositiveInt,
+    SecretStr,
+    model_validator,
+)
 
 # Marks the example secrets in .env.example, which are public.
 PLACEHOLDER_PREFIX = "placeholder-"
 
 Secret = Annotated[SecretStr, Field(min_length=32)]
+
+
+def _header_value(value: SecretStr) -> SecretStr:
+    # Anything else would fail only at the first SMS, with the key in the error.
+    if not re.fullmatch(r"[!-~]+", value.get_secret_value()):
+        raise ValueError("must be plain characters without spaces")
+    return value
+
+
+def placeholders(text: str) -> tuple[str, ...]:
+    """The names in {brackets} in a message text, in order. Raises ValueError."""
+    return tuple(name for _, name, _, _ in Formatter().parse(text) if name is not None)
+
+
+ApiKey = Annotated[SecretStr, AfterValidator(_header_value)]
+SenderId = Annotated[str, Field(pattern=r"^[A-Za-z0-9]{3,11}$")]
+TemplateId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 
 
 class Settings(BaseModel):
@@ -27,7 +54,25 @@ class Settings(BaseModel):
     jwt_secret: Secret
     # Keys the HMAC of OTPs and backup codes. No default on purpose.
     otp_hmac_key: Secret
-    sms_backend: Literal["console"] = "console"
+
+    # SMS. The fallback is tried when the primary fails. Keys and IDs come from the provider.
+    sms_backend: Literal["console", "msg91", "fast2sms"] = "console"
+    sms_fallback_backend: Literal["msg91", "fast2sms"] | None = None
+    msg91_auth_key: ApiKey | None = None
+    # Sent only if it is set.
+    msg91_sender_id: SenderId | None = None
+    msg91_template_otp_entry: TemplateId | None = None
+    msg91_template_approval_request: TemplateId | None = None
+    fast2sms_api_key: ApiKey | None = None
+    fast2sms_sender_id: SenderId | None = None
+    fast2sms_message_otp_entry: PositiveInt | None = None
+    fast2sms_message_approval_request: PositiveInt | None = None
+    # Must match the approved DLT texts. The providers send their own copy; from these the
+    # console prints, and Fast2SMS takes the order of the values.
+    sms_text_otp_entry: str = "Your VisitorPass code is {code}. Do not share it."
+    sms_text_approval_request: str = (
+        "A visitor is waiting for you at {site}. Approve or reject: {link}"
+    )
 
     # Guard sign-in (docs/decisions/0007)
     pending_token_minutes: PositiveInt = 5
@@ -55,6 +100,13 @@ class Settings(BaseModel):
     photo_ttl_minutes: PositiveInt = 60
     idempotency_ttl_hours: PositiveInt = 24
 
+    # Host approval. The page a host opens; the token follows it after a #.
+    approval_link_base_url: str = "http://localhost:5173/a"
+    approval_resend_after_seconds: PositiveInt = 60
+    approval_links_per_visit: PositiveInt = 5
+    # A flood of links to one person, whoever sends them.
+    approval_links_per_host_per_hour: PositiveInt = 30
+
     @model_validator(mode="after")
     def _check_secrets_and_backends(self) -> Self:
         secrets = (self.jwt_secret.get_secret_value(), self.otp_hmac_key.get_secret_value())
@@ -67,6 +119,41 @@ class Settings(BaseModel):
                 raise ValueError("SMS_BACKEND=console is allowed only with APP_ENV=local")
             if self.photo_backend == "local":
                 raise ValueError("PHOTO_BACKEND=local is allowed only with APP_ENV=local")
+            if not self.approval_link_base_url.startswith("https://"):
+                raise ValueError("APPROVAL_LINK_BASE_URL must start with https://")
+        if any(c in self.approval_link_base_url for c in "#? "):
+            raise ValueError("APPROVAL_LINK_BASE_URL must be a plain address")
+        return self
+
+    @model_validator(mode="after")
+    def _check_sms(self) -> Self:
+        needed = {
+            "msg91": (
+                "msg91_auth_key",
+                "msg91_template_otp_entry",
+                "msg91_template_approval_request",
+            ),
+            "fast2sms": (
+                "fast2sms_api_key",
+                "fast2sms_sender_id",
+                "fast2sms_message_otp_entry",
+                "fast2sms_message_approval_request",
+            ),
+        }
+        fallback = self.sms_fallback_backend
+        if fallback is not None and self.sms_backend in ("console", fallback):
+            raise ValueError("SMS_FALLBACK_BACKEND needs another real provider in SMS_BACKEND")
+        for backend in (self.sms_backend, fallback):
+            missing = [n.upper() for n in needed.get(backend or "", ()) if getattr(self, n) is None]
+            if missing:
+                raise ValueError(f"{backend} also needs {', '.join(missing)}")
+        for name, expected in (
+            ("sms_text_otp_entry", ["code"]),
+            ("sms_text_approval_request", ["link", "site"]),
+        ):
+            if sorted(placeholders(getattr(self, name))) != expected:
+                wanted = " and ".join(f"{{{e}}}" for e in expected)
+                raise ValueError(f"{name.upper()} must hold {wanted} once each, and no other")
         return self
 
 

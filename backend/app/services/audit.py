@@ -61,6 +61,9 @@ ALLOWED_PAYLOAD_KEYS: dict[str, PayloadKind] = {
     "shift_id": "id",
     "gate_id": "id",
     "device_id": "id",
+    # the site a host was moved from and to
+    "old_site_id": "id",
+    "new_site_id": "id",
     # codes
     "reason_code": "code",
     "method": "code",
@@ -71,6 +74,8 @@ ALLOWED_PAYLOAD_KEYS: dict[str, PayloadKind] = {
     "ended_how": "code",
     "setting": "code",
     "result": "code",
+    # which field of a host changed; the name, mobile and email themselves are never stored
+    "field": "code",
     # old and new value of a setting: a boolean, an integer or a code
     "old_value": "setting_value",
     "new_value": "setting_value",

@@ -94,8 +94,14 @@ def digests_match(a: bytes, b: bytes) -> bool:
 
 
 def token_hash(token: str) -> bytes:
-    """Refresh tokens hold 122 random bits, so a plain hash is enough to store them safely."""
+    """Refresh tokens hold 122 random bits and host links 128, so a plain hash is enough to
+    store them safely."""
     return hashlib.sha256(token.encode()).digest()
+
+
+def new_link_token() -> str:
+    """The secret in a host's link: 128 random bits in 22 characters, to keep the SMS short."""
+    return secrets.token_urlsafe(16)
 
 
 # Tokens. The tenant always comes from one of these, never from a request field.

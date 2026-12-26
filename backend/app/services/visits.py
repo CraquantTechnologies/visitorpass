@@ -12,9 +12,16 @@ from sqlalchemy.orm import Session
 
 from app.db import tenant_session
 from app.errors import Refusal
-from app.models import Gate, Host, Visit, Visitor
+from app.models import Gate, Visit, Visitor
 from app.security import AccessClaims, utcnow
+from app.services.approvals import (
+    HOST_NOT_FOUND,
+    LinkMessage,
+    audit_link_sent,
+    request_approval,
+)
 from app.services.guards import SESSION_ENDED, audit, find_guard, lock_guard
+from app.services.hosts import find_host, lock_host
 from app.services.idempotency import find_response, store_response
 from app.services.open_visits import (
     OpenVisit,
@@ -27,7 +34,6 @@ from app.services.shifts import NO_OPEN_SHIFT, open_shift
 from app.services.tenant_settings import load_settings, resolve_mobile
 from app.services.visitor_otp import OTP_REQUIRED, OTP_TOKEN_INVALID, challenge_for_token
 
-HOST_NOT_FOUND = Refusal(404, "host_not_found")
 VISITOR_NOT_FOUND = Refusal(404, "visitor_not_found")
 
 
@@ -155,8 +161,11 @@ def _profile(
 
 def create_visit(
     engine: Engine, claims: AccessClaims, *, key: str, request_hash: bytes, new: NewVisit
-) -> CreatedVisit | Refusal:
-    """Check a visitor in, unless they are already inside this site."""
+) -> tuple[CreatedVisit, LinkMessage | None] | Refusal:
+    """Check a visitor in, unless they are already inside this site.
+
+    Also returns the link to send to the host, if one was chosen; None on a retry.
+    """
     try:
         return _create_visit(engine, claims, key=key, request_hash=request_hash, new=new)
     except IntegrityError as error:
@@ -176,7 +185,7 @@ def create_visit(
 
 def _create_visit(
     engine: Engine, claims: AccessClaims, *, key: str, request_hash: bytes, new: NewVisit
-) -> CreatedVisit | Refusal:
+) -> tuple[CreatedVisit, LinkMessage | None] | Refusal:
     """Every check comes before the first write, because a refusal commits."""
     now = utcnow()
     with tenant_session(claims.tenant_id, engine=engine) as session:
@@ -188,7 +197,7 @@ def _create_visit(
         if isinstance(stored, Refusal):
             return stored
         if stored is not None:
-            return _created_visit.validate_python(stored)
+            return _created_visit.validate_python(stored), None
 
         shift = open_shift(session, user)
         if shift is None:
@@ -206,9 +215,11 @@ def _create_visit(
             challenge = challenge_for_token(session, claims, new.otp_token, mobile, "check_in")
             if challenge is None:
                 return OTP_TOKEN_INVALID
+        host = None
         if new.host_id is not None:
-            host = select(Host.id).where(Host.id == new.host_id, Host.active)
-            if session.scalar(host) is None:
+            lock_host(session, claims.tenant_id, new.host_id)
+            host = find_host(session, new.host_id, site_id)
+            if host is None:
                 return HOST_NOT_FOUND
         visitor = _profile(session, claims, new, mobile)
         if isinstance(visitor, Refusal):
@@ -235,6 +246,8 @@ def _create_visit(
         session.add(visitor)
         session.flush()
 
+        # A host without a mobile cannot be asked: the visit just names them.
+        asks_host = host is not None and host.mobile is not None
         visit = Visit(
             id=uuid.uuid4(),
             tenant_id=claims.tenant_id,
@@ -249,7 +262,7 @@ def _create_visit(
             purpose=new.purpose,
             host_id=new.host_id,
             status="checked_in",
-            approval_method="none",
+            approval_method="host_link" if asks_host else "none",
             otp_status_in=otp_status,
             otp_verified_at=challenge.verified_at if challenge else None,
             otp_override_reason=challenge.override_reason if challenge else None,
@@ -275,6 +288,10 @@ def _create_visit(
         )
         response = _created_visit.dump_python(created, mode="json")
         store_response(session, user, key, request_hash, response, now)
+        message = None
+        if host is not None and asks_host:
+            session.flush()
+            message = request_approval(session, user, visit, host, now)
 
         entity = ("visit", visit.id)
         where: dict[str, Any] = {"gate_id": visit.gate_id, "shift_id": visit.shift_id}
@@ -283,4 +300,6 @@ def _create_visit(
             who["host_id"] = visit.host_id
         audit(session, user, "visit.created", entity=entity, otp_status=otp_status, **where, **who)
         audit(session, user, "visit.checked_in", entity=entity, status_to=visit.status, **where)
-        return created
+        if message is not None:
+            audit_link_sent(session, user, visit)
+        return created, message

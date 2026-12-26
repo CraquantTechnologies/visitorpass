@@ -15,6 +15,8 @@ read outside `tenant_session`.
 `tenants_owner_code_lookup`: `visitorpass_owner` may SELECT active tenants without a tenant
 context. The app role gains nothing. All other owner access still needs the tenant setting.
 
+Update: decision 0012 adds a second lookup outside tenant_session, by approval link.
+
 ## Token design
 
 **Decision:** All tokens are HS256 JWTs signed with `JWT_SECRET`, so the tenant always comes from a

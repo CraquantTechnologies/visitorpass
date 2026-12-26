@@ -22,12 +22,25 @@ def get_engine() -> Engine:
 def resolve_tenant_code(code: str, *, engine: Engine | None = None) -> uuid.UUID | None:
     """Turn an active tenant's code into its id, or None (docs/decisions/0007).
 
-    The one read outside tenant_session: at login there is no tenant yet. The database
-    function returns the id and nothing else.
+    At login there is no tenant yet, so this and resolve_link_tenant are the only reads
+    outside tenant_session. The database function returns the id and nothing else.
     """
     with (engine or get_engine()).begin() as conn:
         tenant_id = conn.execute(
             text("SELECT tenant_id_for_code(:code)"), {"code": code}
+        ).scalar_one()
+    return tenant_id if isinstance(tenant_id, uuid.UUID) else None
+
+
+def resolve_link_tenant(token_hash: bytes, *, engine: Engine | None = None) -> uuid.UUID | None:
+    """Turn the hash of a host's link into the id of its active tenant, or None.
+
+    A host has no login, so the link is all there is. Replaced, used and expired links are
+    found too; app.services.approvals refuses them.
+    """
+    with (engine or get_engine()).begin() as conn:
+        tenant_id = conn.execute(
+            text("SELECT tenant_id_for_link(:hash)"), {"hash": token_hash}
         ).scalar_one()
     return tenant_id if isinstance(tenant_id, uuid.UUID) else None
 

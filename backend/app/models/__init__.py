@@ -1,5 +1,6 @@
 """Import every model module here so Alembic can see its tables."""
 
+from app.models.approvals import ApprovalLink, VisitApproval
 from app.models.audit import AuditEvent
 from app.models.auth import (
     AuthSession,
@@ -15,6 +16,7 @@ from app.models.tenancy import Site, Tenant
 from app.models.visits import Host, IdempotencyKey, PhotoUpload, Visit, Visitor
 
 __all__ = [
+    "ApprovalLink",
     "AuditEvent",
     "AuthSession",
     "BackupCode",
@@ -30,5 +32,6 @@ __all__ = [
     "Tenant",
     "User",
     "Visit",
+    "VisitApproval",
     "Visitor",
 ]

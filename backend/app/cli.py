@@ -15,7 +15,8 @@ from sqlalchemy.exc import IntegrityError
 
 from app.db import resolve_tenant_code
 from app.errors import Refusal
-from app.services import provisioning
+from app.models import Host
+from app.services import hosts, provisioning
 from app.services.guards import SYSTEM
 from app.services.tenant_settings import SETTING_NAMES, set_setting
 from app.settings import get_settings
@@ -62,13 +63,51 @@ def _parser() -> argparse.ArgumentParser:
     setting.add_argument("--tenant", required=True, help="tenant code")
     setting.add_argument("--name", required=True, choices=SETTING_NAMES)
     setting.add_argument(
-        "--value", required=True, help="true or false; for country codes a list such as +91,+971"
+        "--value",
+        required=True,
+        help="true or false; a list such as +91,+971 for country codes; minutes for the expiry",
     )
+
+    host = commands.add_parser("create-host", help="add a person whom visitors come to see")
+    host.add_argument("--tenant", required=True, help="tenant code")
+    host.add_argument("--name", required=True)
+    host.add_argument("--mobile", required=True, help="gets the approval links")
+    host.add_argument("--email")
+    host.add_argument("--department")
+    host.add_argument("--site", type=uuid.UUID, help="site ID; leave out for every site")
+
+    change = commands.add_parser("update-host", help="change, disable or enable a host")
+    change.add_argument("--tenant", required=True, help="tenant code")
+    change.add_argument("--host", required=True, type=uuid.UUID, help="host ID, see list-hosts")
+    change.add_argument("--name")
+    change.add_argument("--mobile", help="links already sent stop working")
+    change.add_argument("--email", help="empty removes it")
+    change.add_argument("--department", help="empty removes it")
+    change.add_argument("--active", choices=["true", "false"])
+    where = change.add_mutually_exclusive_group()
+    where.add_argument("--site", type=uuid.UUID, help="site ID")
+    where.add_argument("--all-sites", action="store_true")
+
+    listing = commands.add_parser("list-hosts", help="show a client's hosts")
+    listing.add_argument("--tenant", required=True, help="tenant code")
     return parser
 
 
-def _show(value: bool | tuple[str, ...]) -> str:
-    return str(value).lower() if isinstance(value, bool) else ",".join(value)
+def _show(value: int | tuple[str, ...]) -> str:
+    return str(value).lower() if isinstance(value, int) else ",".join(value)
+
+
+def _host_line(host: Host) -> str:
+    return "  ".join(
+        (
+            str(host.id),
+            host.name,
+            f"mobile ...{host.mobile[-4:]}" if host.mobile else "no mobile",
+            host.department or "-",
+            f"site {host.site_id}" if host.site_id else "all sites",
+            "active" if host.active else "disabled",
+        )
+    )
 
 
 def _tenant_id(engine: Engine, code: str) -> uuid.UUID:
@@ -109,6 +148,34 @@ def _run(engine: Engine, args: argparse.Namespace) -> list[str]:
     if args.command == "set-setting":
         old, new = set_setting(engine, tenant_id, args.name, args.value)
         return [f"{args.name}: {_show(old)} -> {_show(new)}"]
+
+    if args.command == "create-host":
+        host_id = hosts.create_host(
+            engine,
+            tenant_id,
+            name=args.name,
+            mobile=args.mobile,
+            email=args.email,
+            department=args.department,
+            site_id=args.site,
+        )
+        return [f"host ID: {host_id}"]
+    if args.command == "update-host":
+        changes = hosts.HostChanges(
+            name=args.name,
+            mobile=args.mobile,
+            email=args.email,
+            department=args.department,
+            active=None if args.active is None else args.active == "true",
+            site_id=args.site,
+            all_sites=args.all_sites,
+        )
+        changed = hosts.update_host(engine, tenant_id, args.host, changes)
+        if changed is None:
+            raise CliError("this client has no host with that ID")
+        return [f"changed: {', '.join(changed) or 'nothing'}"]
+    if args.command == "list-hosts":
+        return [_host_line(h) for h in hosts.all_hosts(engine, tenant_id)] or ["no hosts"]
 
     user_id = provisioning.find_guard_id(engine, tenant_id, args.user)
     if user_id is None:

@@ -47,6 +47,8 @@ class TenantSettings(BaseModel):
     allowed_country_codes: Annotated[
         tuple[str, ...], Field(min_length=1, max_length=10), AfterValidator(_country_codes)
     ] = DEFAULT_COUNTRY_CODES
+    # How long a host has to answer. It is fixed for a link when the link is sent.
+    approval_expiry_minutes: Annotated[int, Field(ge=5, le=1440)] = 30
 
 
 SETTING_NAMES = tuple(TenantSettings.model_fields)
@@ -67,9 +69,9 @@ def resolve_mobile(session: Session, tenant_id: uuid.UUID, typed: str) -> str | 
         return MOBILE_INVALID
 
 
-def _audit_value(value: Any) -> bool | str:
-    """Audit payloads hold booleans and codes only, so ("+91", "+971") becomes 91.971."""
-    if isinstance(value, bool):
+def _audit_value(value: Any) -> int | str:
+    """Audit payloads hold booleans, numbers and codes only, so ("+91", "+971") becomes 91.971."""
+    if isinstance(value, int):  # booleans too
         return value
     return ".".join(code.removeprefix("+") for code in value)
 

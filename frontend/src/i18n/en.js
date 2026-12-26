@@ -188,6 +188,15 @@ export default {
   // Codes from visitor entry
   'error.country_code_not_allowed': 'Numbers from this country are not accepted here.',
   'error.host_not_found': 'This host is not available. Pick another host, or leave it empty.',
+  'error.approval_not_requested': 'No host was asked about this visit.',
+  'error.approval_already_decided': 'The host has already answered.',
+  'error.link_resend_too_soon': 'Wait a minute before sending the link again.',
+  'error.link_limit_reached': 'No more links can be sent now. Call the host instead.',
+  'error.link_not_found': 'This link is not valid. Ask the gate for a new one.',
+  'error.link_expired': 'This link has expired. Ask the gate for a new one.',
+  'error.link_replaced': 'This link no longer works. Use the newest one, or ask the gate.',
+  'error.link_used': 'This request has already been answered.',
+  'error.approve_from_invalid': 'Pick a time within the next 24 hours.',
   'error.idempotency_key_expired':
     'This entry was already sent more than a day ago. Start a new entry.',
   'error.idempotency_key_reused':
