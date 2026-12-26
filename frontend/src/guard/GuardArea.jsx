@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { hasStoredSession, onSessionEnd } from '../api/session.js';
+import { newWaitingList } from './approval/draft.js';
+import WaitingForHost from './approval/WaitingForHost.jsx';
 import ChangePin from './ChangePin.jsx';
 import { newCheckOut } from './checkout/draft.js';
 import CheckOutFlow from './checkout/CheckOutFlow.jsx';
@@ -16,7 +18,8 @@ import SignIn from './SignIn.jsx';
 
 /**
  * The guard's screens, one at a time: signIn, code, loading, changePin, gates, onShift
- * (Home, or one task: the entry of a visitor, a check-out, or the list of who is inside).
+ * (Home, or one task: the entry of a visitor, a check-out, the list of who is inside,
+ * or the requests to hosts).
  */
 export default function GuardArea() {
   const [screen, setScreen] = useState(() => ({ name: hasStoredSession() ? 'loading' : 'signIn' }));
@@ -78,6 +81,8 @@ export default function GuardArea() {
             onHome={home}
           />
         );
+      case 'waiting':
+        return <WaitingForHost key={task.key} draft={task} setTask={setTask} onHome={home} />;
       default:
         return (
           <Home
@@ -85,6 +90,7 @@ export default function GuardArea() {
             onNewVisitor={() => setTask(newEntry())}
             onCheckOut={() => setTask(newCheckOut())}
             onInside={inside}
+            onWaiting={() => setTask(newWaitingList())}
             onSignedOut={signInAgain}
           />
         );

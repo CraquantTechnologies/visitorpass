@@ -86,7 +86,8 @@ After pulling the host approval slice, run `make migrate` once: it applies migra
 
 With `SMS_BACKEND=console` nothing is sent. The backend's terminal shows each message in full, with
 the mobile number and the OTP or the host's working link. The backend refuses to start with it
-unless `APP_ENV=local`. The page behind the link does not exist yet (slice 4c).
+unless `APP_ENV=local`. Open that link in a browser to answer as the host: the page at `/a/` needs
+no sign-in and reads the token after the #.
 
 These are environment variables; `.env.example` shows them with fake values. The backend does not
 start if a chosen provider lacks one of its values.

@@ -22,6 +22,7 @@ function visitBody({ form, ...entry }) {
     purpose: form.purpose.trim(),
     id_type: form.idType || null,
     id_last4: form.idType ? form.idLast4 : null,
+    host_id: entry.host?.id, // left out without a host
     photo_token: entry.photoToken,
     otp_token: entry.otpToken,
     consent_version: CONSENT_VERSION,
@@ -33,6 +34,8 @@ export default function Details({ entry, update, go, cancel, onNoShift, onNewEnt
   const { t } = useLanguage();
   const { busy, error, run } = useAction(entry.notice);
   const { form } = entry;
+
+  const hostName = entry.host?.name ?? t('host.none');
 
   const complete =
     form.name.trim() !== '' &&
@@ -70,6 +73,7 @@ export default function Details({ entry, update, go, cancel, onNoShift, onNewEnt
         } else if (failure === 'photo_invalid') {
           go('photo', { photo: null, photoToken: null, notice: failure });
         } else {
+          if (failure === 'host_not_found') update({ host: null });
           // Keep the name, but register a new person.
           if (failure === 'visitor_not_found') update({ visitorId: null });
           return false;
@@ -132,6 +136,16 @@ export default function Details({ entry, update, go, cancel, onNoShift, onNewEnt
             />
           </label>
         )}
+        <span className="label">{t('entry.optional', { label: t('out.host') })}</span>
+        <button
+          type="button"
+          className="choice"
+          aria-label={`${t('out.host')}: ${hostName}`}
+          disabled={busy}
+          onClick={() => go('host')}
+        >
+          {hostName}
+        </button>
         {!KEY_SPENT.has(error) && (
           <button type="submit" className="primary" disabled={!complete || busy}>
             {busy ? t('common.wait') : t('details.submit')}

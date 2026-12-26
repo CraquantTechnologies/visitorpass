@@ -2,7 +2,7 @@ import { useLanguage } from '../i18n/context.js';
 import Screen from './Screen.jsx';
 import SignOutButton from './SignOutButton.jsx';
 
-export default function Home({ status, onNewVisitor, onCheckOut, onInside, onSignedOut }) {
+export default function Home({ status, onNewVisitor, onCheckOut, onInside, onWaiting, onSignedOut }) {
   const { t, formatTime } = useLanguage();
   return (
     <Screen title={t('home.title')}>
@@ -14,6 +14,9 @@ export default function Home({ status, onNewVisitor, onCheckOut, onInside, onSig
       </button>
       <button type="button" onClick={onInside}>
         {t('home.inside')}
+      </button>
+      <button type="button" onClick={onWaiting}>
+        {t('home.waiting')}
       </button>
       <dl>
         <dt>{t('home.guard')}</dt>

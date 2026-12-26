@@ -33,6 +33,12 @@ export function installFakeApi() {
     inside: [], // open visits as the on-site list shows them, plus mobile and host_name
     closed: new Map(), // Idempotency-Key -> { sent, reply } of check-outs and force-outs
 
+    hosts: [], // { id, name, department }, by name
+    approvals: [], // requests to hosts as the list shows them, the newest first
+    resent: new Map(), // Idempotency-Key -> reply of a resend
+
+    hostLinks: new Map(), // token of a link in an SMS -> { view, answer }
+
     count: (path) => api.calls.filter((call) => call.path === path).length,
     failNext: (path, ...replies) => {
       api.overrides[path] = replies;
@@ -94,6 +100,25 @@ export function installFakeApi() {
       return json(issue());
     },
   };
+
+  // The host's page. These two need no session, so they also handle loseReply themselves.
+  function hostLink(path, answer) {
+    open[path] = (body) => {
+      const link = api.hostLinks.get(body.token);
+      if (!link) return problem(404, 'link_not_found');
+      if (link.answer) return problem(409, 'link_used', link.answer);
+      const reply = answer(link, body);
+      if (lost.delete(path)) throw new TypeError('Failed to fetch');
+      return reply;
+    };
+  }
+  const DECIDED = { approve: 'approved', approve_from: 'approved_from', reject: 'rejected' };
+  hostLink('/approval-link/view', (link) => json(link.view));
+  hostLink('/approval-link/decide', (link, { decision, approve_from = null }) => {
+    const decided_at = '2026-12-23T07:20:00Z';
+    link.answer = { state: DECIDED[decision], approve_from, decided_at };
+    return json(link.answer);
+  });
 
   const signedIn = {
     '/me': () => json({ name: GUARD.name, shift: api.shift }),
@@ -162,6 +187,8 @@ export function installFakeApi() {
       if (api.shift === null) return problem(409, 'no_open_shift');
       const refusal = checkOtp(body.otp_token);
       if (refusal) return refusal;
+      const host = api.hosts.find((item) => item.id === body.host_id);
+      if (body.host_id && !host) return problem(404, 'host_not_found');
       const name = body.visitor_name.toLowerCase();
       const same = atMobile(body.mobile).find((v) => v.visitor_name.toLowerCase() === name);
       if (same) {
@@ -176,6 +203,12 @@ export function installFakeApi() {
         check_in_at: '2026-12-23T07:15:00Z',
       };
       api.visits.set(key, { sent, visit });
+      if (host) {
+        const { id: host_id, name: host_name } = host;
+        const { visitor_name, visitor_company } = body;
+        const changes = { host_id, host_name, visitor_name, visitor_company };
+        api.approvals.unshift(approvalOf(visit.id, changes));
+      }
       return json(visit, 201);
     },
   });
@@ -226,7 +259,44 @@ export function installFakeApi() {
       });
     },
   });
+  Object.assign(signedIn, {
+    '/hosts/search': (body) => {
+      const found = api.hosts.filter((host) =>
+        host.name.toLowerCase().includes(body.search.toLowerCase()),
+      );
+      const start = found.findIndex((host) => host.id === body.cursor) + 1;
+      const hosts = found.slice(start, start + body.limit);
+      const more = start + body.limit < found.length;
+      return json({ hosts, next_cursor: more ? hosts.at(-1).id : null });
+    },
+    '/visits/approvals': (_, __, query) => {
+      const found = api.approvals.filter((line) => line.state === query.get('state'));
+      const start = Number(query.get('cursor') ?? 0);
+      const end = start + Number(query.get('limit'));
+      return json({
+        approvals: found.slice(start, end),
+        next_cursor: end < found.length ? String(end) : null,
+      });
+    },
+  });
   const onVisit = {
+    approval: (id) => {
+      const found = api.approvals.find((line) => line.visit_id === id);
+      return json(found ?? { visit_id: id, state: 'none', note: null, sms_status: null });
+    },
+    'resend-link': (id, _, headers) => {
+      const key = headers['Idempotency-Key'];
+      if (api.resent.has(key)) return json(api.resent.get(key));
+      const found = api.approvals.find((line) => line.visit_id === id);
+      if (!found) return problem(409, 'approval_not_requested');
+      if (!['pending', 'expired'].includes(found.state)) {
+        return problem(409, 'approval_already_decided');
+      }
+      Object.assign(found, { state: 'pending', links_sent: found.links_sent + 1 });
+      const { visit_id, state, expires_at, links_sent } = found;
+      api.resent.set(key, { visit_id, state, expires_at, links_sent });
+      return json(api.resent.get(key));
+    },
     photo: (id) =>
       api.inside.some((visit) => visit.visit_id === id)
         ? new Response(new Uint8Array([255, 216, 255]), {
@@ -298,6 +368,26 @@ export const openVisit = (id, changes = {}) => ({
   check_in_at: '2026-12-23T07:15:00Z',
   host_name: null,
   mobile: '9876501234',
+  ...changes,
+});
+
+/** A request to a host for api.approvals. */
+export const approvalOf = (visitId, changes = {}) => ({
+  visit_id: visitId,
+  state: 'pending',
+  host_id: 'host-1',
+  host_name: 'Asha Rao',
+  approve_from: null,
+  note: null,
+  decided_at: null,
+  expires_at: '2026-12-23T07:45:00Z',
+  links_sent: 1,
+  last_sent_at: '2026-12-23T07:15:00Z',
+  sms_status: 'sent',
+  visitor_name: 'Meera Nair',
+  visitor_company: 'Nair Tools',
+  gate_name: 'Main gate',
+  requested_at: '2026-12-23T07:15:00Z',
   ...changes,
 });
 
