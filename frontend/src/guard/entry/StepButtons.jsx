@@ -1,7 +1,7 @@
 import { useLanguage } from '../../i18n/context.js';
 
-/** Back one step, or drop the whole entry. */
-export default function StepButtons({ busy, onBack, onCancel }) {
+/** Back one step, or drop everything entered so far. */
+export default function StepButtons({ busy, onBack, onCancel, cancelLabel }) {
   const { t } = useLanguage();
   return (
     <>
@@ -9,7 +9,7 @@ export default function StepButtons({ busy, onBack, onCancel }) {
         {t('common.back')}
       </button>
       <button type="button" className="link" disabled={busy} onClick={onCancel}>
-        {t('entry.cancel')}
+        {cancelLabel ?? t('entry.cancel')}
       </button>
     </>
   );

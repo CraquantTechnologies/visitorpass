@@ -7,6 +7,7 @@ export default {
   'admin.title': 'Admin',
 
   'common.back': 'Back',
+  'common.cancel': 'Cancel',
   'common.next': 'Next',
   'common.retry': 'Try again',
   'common.signOut': 'Sign out',
@@ -48,6 +49,8 @@ export default {
 
   'home.title': 'You are on shift',
   'home.newVisitor': 'New visitor',
+  'home.checkOut': 'Check out',
+  'home.inside': 'Who is inside',
   'home.guard': 'Guard',
   'home.gate': 'Gate',
   'home.shiftStart': 'Shift started',
@@ -117,6 +120,45 @@ export default {
   'pass.next': 'Next visitor',
   'pass.home': 'Home',
 
+  'inside.title': 'Already inside',
+  'inside.since': 'Already inside since {time} at {gate}',
+
+  'out.title': 'Check out a visitor',
+  'out.pick': 'Who is leaving?',
+  'out.pickThis': 'This person',
+  'out.confirm': 'Is this the visitor?',
+  'out.compare': 'Compare the face with the photo.',
+  'out.entryGate': 'Entry gate',
+  'out.since': 'Inside since',
+  'out.duration': '{hours} h {minutes} min',
+  'out.host': 'Host',
+  'out.loadPhoto': 'Load photo again',
+  'out.photoTitle': 'New photo for check-out',
+  'out.photoHelp': 'The OTP was skipped, so take a new photo of the visitor.',
+  'out.submit': 'Check out',
+  'out.done': 'Checked out',
+  'out.exitGate': 'Exit gate',
+  'out.another': 'Check out another',
+  'out.resume': 'Continue the check-in',
+
+  'onSite.total': 'Inside now: {count}',
+  'onSite.updated': 'Updated {time}',
+  'onSite.refresh': 'Refresh',
+  'onSite.filter': 'Find by name',
+  'onSite.partial': 'Showing {shown} of {total}. Load more to search everyone.',
+  'onSite.more': 'Load more',
+  'onSite.empty': 'Nobody is inside.',
+  'onSite.noMatch': 'No one with this name in the list.',
+
+  'force.title': 'Force out',
+  'force.help': 'Use this only when the visitor cannot be checked out normally. It is recorded.',
+  'force.reason.left_unseen': 'Left without checking out',
+  'force.reason.otp_not_possible': 'OTP is not possible',
+  'force.reason.duplicate_entry': 'Entered twice by mistake',
+  'force.reason.other': 'Other',
+  'force.submit': 'Force out',
+  'force.done': '{name} was forced out.',
+
   // Codes from the backend
   'error.account_locked':
     'This account is locked. Try again in 15 minutes or ask an admin.',
@@ -184,5 +226,6 @@ export default {
   'error.pin_mismatch': 'The two new PINs do not match. Enter the new PIN again.',
   'error.signout_unconfirmed':
     'You are signed out on this phone, but the server could not be reached. Your shift stays open until your next sign-in.',
+  'error.visit_maybe_closed': 'This visit may already be closed. Check in "Who is inside".',
   'error.unknown': 'Something went wrong. Please try again.',
 };

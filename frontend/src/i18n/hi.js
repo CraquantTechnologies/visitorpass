@@ -7,6 +7,7 @@ export default {
   'admin.title': 'एडमिन',
 
   'common.back': 'वापस',
+  'common.cancel': 'कैंसल करें',
   'common.next': 'आगे',
   'common.retry': 'फिर से कोशिश करें',
   'common.signOut': 'साइन आउट',
@@ -48,6 +49,8 @@ export default {
 
   'home.title': 'आपकी शिफ़्ट चालू है',
   'home.newVisitor': 'नया विज़िटर',
+  'home.checkOut': 'चेक-आउट',
+  'home.inside': 'कौन अंदर है',
   'home.guard': 'गार्ड',
   'home.gate': 'गेट',
   'home.shiftStart': 'शिफ़्ट शुरू हुई',
@@ -117,6 +120,45 @@ export default {
   'pass.next': 'अगला विज़िटर',
   'pass.home': 'होम',
 
+  'inside.title': 'पहले से अंदर हैं',
+  'inside.since': '{time} से अंदर हैं, एंट्री गेट: {gate}',
+
+  'out.title': 'विज़िटर का चेक-आउट',
+  'out.pick': 'कौन जा रहा है?',
+  'out.pickThis': 'यही व्यक्ति',
+  'out.confirm': 'क्या यही विज़िटर है?',
+  'out.compare': 'चेहरा फ़ोटो से मिलाएँ।',
+  'out.entryGate': 'एंट्री गेट',
+  'out.since': 'कब से अंदर',
+  'out.duration': '{hours} घंटे {minutes} मिनट',
+  'out.host': 'होस्ट',
+  'out.loadPhoto': 'फ़ोटो फिर से लोड करें',
+  'out.photoTitle': 'चेक-आउट के लिए नई फ़ोटो',
+  'out.photoHelp': 'OTP के बिना आगे बढ़े हैं, इसलिए विज़िटर की नई फ़ोटो लें।',
+  'out.submit': 'चेक-आउट करें',
+  'out.done': 'चेक-आउट हो गया',
+  'out.exitGate': 'एग्ज़िट गेट',
+  'out.another': 'दूसरा चेक-आउट करें',
+  'out.resume': 'चेक-इन जारी रखें',
+
+  'onSite.total': 'अभी अंदर: {count}',
+  'onSite.updated': 'अपडेट: {time}',
+  'onSite.refresh': 'रिफ़्रेश करें',
+  'onSite.filter': 'नाम से ढूँढें',
+  'onSite.partial': '{total} में से {shown} दिख रहे हैं। सब में ढूँढने के लिए और लोड करें।',
+  'onSite.more': 'और लोड करें',
+  'onSite.empty': 'कोई अंदर नहीं है।',
+  'onSite.noMatch': 'लिस्ट में इस नाम का कोई नहीं है।',
+
+  'force.title': 'फ़ोर्स आउट',
+  'force.help': 'इसे तभी इस्तेमाल करें जब नॉर्मल चेक-आउट न हो सके। यह रिकॉर्ड होता है।',
+  'force.reason.left_unseen': 'बिना चेक-आउट के चले गए',
+  'force.reason.otp_not_possible': 'OTP नहीं हो पा रहा',
+  'force.reason.duplicate_entry': 'ग़लती से दो बार एंट्री हुई',
+  'force.reason.other': 'अन्य',
+  'force.submit': 'फ़ोर्स आउट करें',
+  'force.done': '{name} का फ़ोर्स आउट हो गया।',
+
   // Codes from the backend
   'error.account_locked':
     'यह अकाउंट लॉक है। 15 मिनट बाद कोशिश करें या एडमिन से बात करें।',
@@ -183,5 +225,6 @@ export default {
   'error.pin_mismatch': 'दोनों नए PIN एक जैसे नहीं हैं। नया PIN फिर से डालें।',
   'error.signout_unconfirmed':
     'इस फ़ोन पर आप साइन आउट हो गए हैं, लेकिन सर्वर से कनेक्शन नहीं हुआ। आपकी शिफ़्ट अगले साइन-इन तक चालू रहेगी।',
+  'error.visit_maybe_closed': 'यह विज़िट शायद पहले ही बंद हो चुकी है। "कौन अंदर है" में देखें।',
   'error.unknown': 'कुछ गड़बड़ हो गई। फिर से कोशिश करें।',
 };

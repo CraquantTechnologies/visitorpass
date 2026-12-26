@@ -6,6 +6,7 @@ import Screen from '../Screen.jsx';
 import { useAction } from '../useAction.js';
 import { NO_SENDS } from './draft.js';
 import Override from './Override.jsx';
+import { sendCode } from './sendCode.js';
 import StepButtons from './StepButtons.jsx';
 
 const OTP_LENGTH = 6;
@@ -16,8 +17,20 @@ const OVERRIDE_AFTER_MS = 60_000;
 
 const waitLeft = (sentAt) => (sentAt === null ? null : sentAt + OVERRIDE_AFTER_MS - Date.now());
 
-/** The visitor's OTP. The token it earns is kept in the draft and never shown. */
-export default function VisitorOtp({ entry, update, go, cancel, post, lookUp, sendCode }) {
+/**
+ * The visitor's OTP, for an entry or a check-out. The token it earns is kept in the draft and
+ * never shown. onFailure(code) may take the guard elsewhere; it then returns true.
+ */
+export default function VisitorOtp({
+  entry,
+  update,
+  go,
+  cancel,
+  cancelLabel,
+  post,
+  lookUp,
+  onFailure = () => false,
+}) {
   const { t } = useLanguage();
   const { busy, error, setError, run } = useAction(entry.notice);
   const [code, setCode] = useState('');
@@ -41,8 +54,9 @@ export default function VisitorOtp({ entry, update, go, cancel, post, lookUp, se
   }
 
   function startOver(failure) {
+    if (onFailure(failure)) return true;
     if (failure !== 'otp_token_invalid' && failure !== 'otp_required') return false;
-    update({ otpToken: null, otpSends: NO_SENDS });
+    update({ otpToken: null, otpOverridden: false, otpSends: NO_SENDS });
     setWaited(false);
     return false;
   }
@@ -50,13 +64,16 @@ export default function VisitorOtp({ entry, update, go, cancel, post, lookUp, se
   function earnToken(path, body) {
     run(async () => {
       let token = null;
+      let overridden = false;
       try {
-        token = (await post(path, { mobile: entry.mobile, ...body })).otp_token;
+        const reply = await post(path, { mobile: entry.mobile, ...body });
+        token = reply.otp_token;
+        overridden = reply.overridden;
       } catch (caught) {
         // The client has just switched the OTP off, so go on without one.
         if (errorCode(caught) !== 'otp_not_required') throw caught;
       }
-      update({ otpToken: token });
+      update({ otpToken: token, otpOverridden: overridden });
       await carryOn(token);
     }, startOver);
   }
@@ -73,7 +90,8 @@ export default function VisitorOtp({ entry, update, go, cancel, post, lookUp, se
     setCode('');
     setSentAgain(false);
     run(async () => {
-      const sent = await sendCode(entry.mobile, entry.otpSends);
+      const sent = await sendCode(entry.mobile, entry.otpSends, post);
+      if (onFailure(sent.error)) return;
       update({ otpSends: sent.otpSends });
       setError(sent.error);
       setSentAgain(asked && sent.error === null);
@@ -93,7 +111,7 @@ export default function VisitorOtp({ entry, update, go, cancel, post, lookUp, se
         >
           {busy ? t('common.wait') : t('common.retry')}
         </button>
-        <StepButtons busy={busy} onBack={back} onCancel={cancel} />
+        <StepButtons busy={busy} onBack={back} onCancel={cancel} cancelLabel={cancelLabel} />
       </Screen>
     );
   }
@@ -150,7 +168,7 @@ export default function VisitorOtp({ entry, update, go, cancel, post, lookUp, se
           {t('otp.override')}
         </button>
       )}
-      <StepButtons busy={busy} onBack={back} onCancel={cancel} />
+      <StepButtons busy={busy} onBack={back} onCancel={cancel} cancelLabel={cancelLabel} />
     </Screen>
   );
 }
