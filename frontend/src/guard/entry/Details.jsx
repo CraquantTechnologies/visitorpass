@@ -60,11 +60,13 @@ export default function Details({ entry, update, go, cancel, onNoShift, onNewEnt
         });
         go('pass', { visit });
       },
-      (failure) => {
+      (failure, caught) => {
         if (failure === 'no_open_shift') onNoShift(failure);
         else if (OTP_AGAIN.has(failure)) {
           const again = { otpToken: null, otpSends: NO_SENDS, returnTo: 'details' };
           go('otp', { ...again, notice: failure });
+        } else if (failure === 'already_checked_in') {
+          go('inside', { inside: caught.details.visit_id ? caught.details : null });
         } else if (failure === 'photo_invalid') {
           go('photo', { photo: null, photoToken: null, notice: failure });
         } else {

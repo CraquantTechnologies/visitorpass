@@ -15,7 +15,7 @@ export function useAction(initialError = null) {
       await action();
     } catch (caught) {
       const code = errorCode(caught);
-      if (!onError?.(code)) setError(code);
+      if (!onError?.(code, caught)) setError(code);
     } finally {
       setBusy(false);
     }

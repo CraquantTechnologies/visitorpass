@@ -5,10 +5,11 @@ import { useLanguage } from '../../i18n/context.js';
 import Screen from '../Screen.jsx';
 import { useAction } from '../useAction.js';
 import { NO_SENDS } from './draft.js';
+import { sendCode } from './sendCode.js';
 
 const NEEDS_OTP = new Set(['otp_required', 'otp_token_invalid']);
 
-export default function Mobile({ entry, go, cancel, lookUp, sendCode }) {
+export default function Mobile({ entry, go, cancel, lookUp }) {
   const { t } = useLanguage();
   const { busy, error, run } = useAction(entry.notice);
   const [typed, setTyped] = useState(entry.mobile);
