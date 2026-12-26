@@ -21,6 +21,7 @@ class Host(_TenantRow, Base):
     __table_args__ = (
         CheckConstraint(f"mobile ~ '{E164}'", name="hosts_mobile_check"),
         UniqueConstraint("tenant_id", "id", name="hosts_tenant_id_id_key"),
+        _tenant_fk("hosts_site_fkey", "site_id", "sites"),
     )
 
     name: Mapped[str] = mapped_column(Text)
@@ -28,6 +29,8 @@ class Host(_TenantRow, Base):
     email: Mapped[str | None] = mapped_column(Text)
     department: Mapped[str | None] = mapped_column(Text)
     active: Mapped[bool] = mapped_column(server_default=text("true"))
+    # Empty means every site of the client.
+    site_id: Mapped[uuid.UUID | None] = mapped_column(_UUID)
 
 
 class Visitor(_TenantRow, Base):

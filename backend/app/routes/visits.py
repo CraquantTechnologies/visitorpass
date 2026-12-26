@@ -5,11 +5,11 @@ import re
 import uuid
 from typing import Annotated, Literal, Self
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import AfterValidator, BaseModel, Field, SecretStr, model_validator
 
 from app.errors import unwrap
-from app.routes.deps import EngineDep, Guard, no_store
+from app.routes.deps import EngineDep, Guard, SmsDep, deliver_link, no_store
 from app.routes.fields import IdempotencyKey, LongText, Mobile, ShortText, Token
 from app.security import request_digest
 from app.services import visits
@@ -82,7 +82,12 @@ def lookup(body: LookupIn, claims: Guard, engine: EngineDep) -> LookupOut:
 
 @router.post("/visits", status_code=201)
 def create(
-    body: VisitIn, idempotency_key: IdempotencyKey, claims: Guard, engine: EngineDep
+    body: VisitIn,
+    idempotency_key: IdempotencyKey,
+    claims: Guard,
+    engine: EngineDep,
+    sms: SmsDep,
+    after: BackgroundTasks,
 ) -> visits.CreatedVisit:
     new = visits.NewVisit(
         mobile=body.mobile.get_secret_value(),
@@ -98,8 +103,11 @@ def create(
         otp_token=body.otp_token.get_secret_value() if body.otp_token else None,
         consent_version=body.consent_version,
     )
-    return unwrap(
+    created, message = unwrap(
         visits.create_visit(
             engine, claims, key=idempotency_key, request_hash=body.digest(), new=new
         )
     )
+    if message is not None:
+        after.add_task(deliver_link, engine, sms, message)
+    return created

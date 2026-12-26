@@ -90,3 +90,9 @@ def normalise_mobile(value: str, allowed_codes: Sequence[str]) -> str:
     if not valid:
         raise MobileError("not a mobile number")
     return code + national
+
+
+def indian_digits(stored: str) -> str | None:
+    """The 10 digits of a stored Indian number, or None for any other country."""
+    national = stored.removeprefix(INDIA)
+    return national if national != stored else None

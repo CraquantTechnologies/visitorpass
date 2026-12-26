@@ -62,14 +62,66 @@ vp reset-pin --tenant acme --user g1                         # new temporary PIN
 vp issue-backup-code --tenant acme --user g1                 # stands in for the OTP once, for 1 hour
 vp set-setting --tenant acme --name otp_at_check_in --value true
 vp set-setting --tenant acme --name allowed_country_codes --value +91,+971
+vp set-setting --tenant acme --name approval_expiry_minutes --value 45
+vp create-host --tenant acme --name "Asha Rao" --mobile 9812345678 --department Stores
+vp list-hosts --tenant acme                                  # host IDs, and the last 4 digits of each mobile
+vp update-host --tenant acme --host HOST_ID --active false
 ```
 
-`set-setting` changes one of `otp_at_check_in`, `otp_at_check_out` (both `false` by default) and
-`allowed_country_codes` (default `+91`; the first is used for a number typed without a code). A
-change applies at once to every visit and is written to the audit trail.
+`set-setting` changes one of `otp_at_check_in`, `otp_at_check_out` (both `false` by default),
+`allowed_country_codes` (default `+91`; the first is used for a number typed without a code) and
+`approval_expiry_minutes` (how long a host has to answer: default 30, from 5 to 1440). A change is
+written to the audit trail and applies at once to every visit, except that an approval link already
+sent keeps its time.
 
-With `SMS_BACKEND=console` the OTP is printed in the backend's terminal. Uploaded photos are kept in
-`backend/var/photos`, which git ignores; change it with `PHOTO_DIR`.
+A host is at every site unless `create-host` gets `--site SITE_ID`. `create-host` also takes
+`--email`. `update-host` changes `--name`, `--mobile`, `--email`, `--department`, `--active` and
+`--site` (or `--all-sites`). Disabling a host or changing the mobile stops the links already sent.
+
+Uploaded photos are kept in `backend/var/photos`, which git ignores; change it with `PHOTO_DIR`.
+
+## SMS and host approval
+
+After pulling the host approval slice, run `make migrate` once: it applies migration 0005.
+
+With `SMS_BACKEND=console` nothing is sent. The backend's terminal shows each message in full, with
+the mobile number and the OTP or the host's working link. The backend refuses to start with it
+unless `APP_ENV=local`. The page behind the link does not exist yet (slice 4c).
+
+These are environment variables; `.env.example` shows them with fake values. The backend does not
+start if a chosen provider lacks one of its values.
+
+- `SMS_BACKEND`: the primary provider: `console` (default), `msg91` or `fast2sms`
+- `SMS_FALLBACK_BACKEND`: the other real provider, tried when the primary fails; optional
+- `SMS_TEXT_OTP_ENTRY`: the approved OTP text, with `{code}`
+- `SMS_TEXT_APPROVAL_REQUEST`: the approved host text, with `{site}` and `{link}` in the same order
+- `MSG91_AUTH_KEY`: the MSG91 key
+- `MSG91_SENDER_ID`: the sender ID; optional, sent only if set
+- `MSG91_TEMPLATE_OTP_ENTRY`: the template ID of the OTP message
+- `MSG91_TEMPLATE_APPROVAL_REQUEST`: the template ID of the host message
+- `FAST2SMS_API_KEY`: the Fast2SMS key
+- `FAST2SMS_SENDER_ID`: the sender ID
+- `FAST2SMS_MESSAGE_OTP_ENTRY`: the message ID of the OTP message
+- `FAST2SMS_MESSAGE_APPROVAL_REQUEST`: the message ID of the host message
+- `APPROVAL_LINK_BASE_URL`: the page a host opens (default `http://localhost:5173/a`); must start
+  with `https://` unless `APP_ENV=local`
+- `APPROVAL_RESEND_AFTER_SECONDS`: the wait between two links for one visit (default 60)
+- `APPROVAL_LINKS_PER_VISIT`: the most links for one visit (default 5)
+- `APPROVAL_LINKS_PER_HOST_PER_HOUR`: the most links to one host in an hour (default 30)
+
+Endpoints, under `/api/v1` (details in the API docs at http://localhost:8000/docs):
+
+- `POST /hosts/search` (guard): the active hosts of the guard's site, by name
+- `POST /visits` (guard): with a `host_id` it now also sends the host a link
+- `GET /visits/approvals` (guard): requests for visitors still inside, `pending` by default
+- `GET /visits/{id}/approval` (guard): the approval state of one visit
+- `POST /visits/{id}/resend-link` (guard): a new link; the old one stops working
+- `POST /approval-link/view` (host, no login): what the request is about; the token is in the body
+- `POST /approval-link/decide` (host, no login): approve, approve from a time, or reject
+
+The reasons are in `docs/decisions/0012-host-approval-link-and-sms-providers.md`.
+
+## Older .env files
 
 An `.env` made before guard sign-in needs `JWT_SECRET` and `OTP_HMAC_KEY` (see `.env.example`).
 The backend does not start without them.

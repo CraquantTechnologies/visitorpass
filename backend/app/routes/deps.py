@@ -10,11 +10,11 @@ from sqlalchemy import Engine
 from app.db import get_engine
 from app.errors import ApiError, Refusal
 from app.providers.photos import PhotoStore
-from app.providers.sms import SmsProvider
 from app.security import AccessClaims, decode_token
+from app.services.approvals import LinkMessage, record_delivery
 from app.services.otp import OtpMessage
 from app.services.photos import get_photo_store
-from app.services.sms import get_sms_provider, send_otp
+from app.services.sms import SmsRoute, get_sms_provider, send_approval_link, send_otp
 
 NOT_AUTHENTICATED = Refusal(401, "not_authenticated")
 FORBIDDEN = Refusal(403, "forbidden")
@@ -27,7 +27,7 @@ def db_engine() -> Engine:
     return get_engine()
 
 
-def sms_provider() -> SmsProvider:
+def sms_provider() -> SmsRoute:
     return get_sms_provider()
 
 
@@ -35,9 +35,15 @@ def photo_store() -> PhotoStore:
     return get_photo_store()
 
 
-def deliver_otp(sms: SmsProvider, message: OtpMessage) -> bool:
+def deliver_otp(sms: SmsRoute, message: OtpMessage) -> bool:
     """Send after the transaction has committed, so no lock waits on the provider."""
     return from_thread.run(send_otp, sms, message.mobile, message.code)
+
+
+def deliver_link(engine: Engine, sms: SmsRoute, message: LinkMessage) -> None:
+    """Send a host's link after the reply, so a check-in never waits on the provider."""
+    provider = from_thread.run(send_approval_link, sms, message.mobile, message.site, message.link)
+    record_delivery(engine, message, provider)
 
 
 def no_store(response: Response) -> None:
@@ -74,7 +80,7 @@ def require_admin(claims: Annotated[AccessClaims, Depends(current_claims)]) -> A
 
 
 EngineDep = Annotated[Engine, Depends(db_engine)]
-SmsDep = Annotated[SmsProvider, Depends(sms_provider)]
+SmsDep = Annotated[SmsRoute, Depends(sms_provider)]
 PhotoStoreDep = Annotated[PhotoStore, Depends(photo_store)]
 AnyGuard = Annotated[AccessClaims, Depends(any_guard)]
 Guard = Annotated[AccessClaims, Depends(require_guard)]

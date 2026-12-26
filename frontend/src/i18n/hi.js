@@ -188,6 +188,15 @@ export default {
   // Codes from visitor entry
   'error.country_code_not_allowed': 'इस देश के नंबर यहाँ नहीं चलते।',
   'error.host_not_found': 'यह होस्ट उपलब्ध नहीं है। दूसरा होस्ट चुनें या खाली छोड़ दें।',
+  'error.approval_not_requested': 'इस विज़िट के लिए किसी होस्ट से नहीं पूछा गया है।',
+  'error.approval_already_decided': 'होस्ट पहले ही जवाब दे चुके हैं।',
+  'error.link_resend_too_soon': 'लिंक दोबारा भेजने से पहले एक मिनट रुकें।',
+  'error.link_limit_reached': 'अभी और लिंक नहीं भेजे जा सकते। होस्ट को कॉल करें।',
+  'error.link_not_found': 'यह लिंक सही नहीं है। गेट से नया लिंक माँगें।',
+  'error.link_expired': 'इस लिंक का समय खत्म हो गया है। गेट से नया लिंक माँगें।',
+  'error.link_replaced': 'यह लिंक अब काम नहीं करता। सबसे नया लिंक खोलें या गेट से पूछें।',
+  'error.link_used': 'इस रिक्वेस्ट का जवाब पहले ही दिया जा चुका है।',
+  'error.approve_from_invalid': 'अगले 24 घंटे के अंदर का समय चुनें।',
   'error.idempotency_key_expired': 'यह एंट्री एक दिन से पहले भेजी जा चुकी है। नई एंट्री शुरू करें।',
   'error.idempotency_key_reused':
     'हो सकता है यह एंट्री पहले ही सेव हो चुकी हो। इस विज़िटर को दोबारा रजिस्टर करने से पहले जाँच लें।',
