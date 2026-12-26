@@ -4,6 +4,7 @@ import { newEntry, NO_SENDS } from './draft.js';
 import Mobile from './Mobile.jsx';
 import Pass from './Pass.jsx';
 import Photo from './Photo.jsx';
+import PickHost from './PickHost.jsx';
 import PickVisitor from './PickVisitor.jsx';
 import { post } from './sendCode.js';
 import VisitorOtp from './VisitorOtp.jsx';
@@ -43,6 +44,8 @@ export default function EntryFlow({ entry, setEntry, gateName, onNoShift, onChec
       return <Photo {...common} />;
     case 'details':
       return <Details {...common} onNoShift={onNoShift} onNewEntry={next} />;
+    case 'host':
+      return <PickHost {...common} />;
     case 'inside':
       return <AlreadyInside {...common} onCheckOut={onCheckOut} />;
     case 'pass':
