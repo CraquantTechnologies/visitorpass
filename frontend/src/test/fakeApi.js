@@ -1,5 +1,7 @@
 import { vi } from 'vitest';
 
+import { fakeAdminApi } from './fakeAdminApi.js';
+
 export const GUARD = { tenant: 'acme', user: 'g1', pin: '482915', otp: '730264', name: 'Ravi' };
 export const BACKUP_CODE = 'K7M2-9QXD-4F';
 export const REFRESH_KEY = 'visitorpass.refresh_token';
@@ -38,6 +40,7 @@ export function installFakeApi() {
     resent: new Map(), // Idempotency-Key -> reply of a resend
 
     hostLinks: new Map(), // token of a link in an SMS -> { view, answer }
+    admin: null, // sign-in of an admin, see fakeAdminApi.js
 
     count: (path) => api.calls.filter((call) => call.path === path).length,
     failNext: (path, ...replies) => {
@@ -78,6 +81,8 @@ export function installFakeApi() {
       must_change_pin: api.mustChangePin,
     };
   }
+
+  api.admin = fakeAdminApi({ newToken, json, problem });
 
   const open = {
     '/auth/login': (body) => {
@@ -333,6 +338,11 @@ export function installFakeApi() {
       if (override) {
         const reply = override();
         if (reply instanceof Error) throw reply;
+        return reply;
+      }
+      if (path.startsWith('/admin/')) {
+        const reply = api.admin.reply(path, body, token);
+        if (lost.delete(path)) throw new TypeError('Failed to fetch');
         return reply;
       }
       if (open[path]) return open[path](body);

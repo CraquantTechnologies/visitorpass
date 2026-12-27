@@ -20,6 +20,34 @@ export function LanguageProvider({ children }) {
     document.documentElement.lang = language;
   }, [language]);
 
+  return (
+    <LanguageContext.Provider value={{ language, setLanguage, ...textsIn(language) }}>
+      {children}
+    </LanguageContext.Provider>
+  );
+}
+
+/**
+ * For the admin area: English, whatever the guard on this device chose, and that choice stays as it
+ * is. An error code with a text of its own for admins gets that one.
+ */
+export function AdminLanguageProvider({ children }) {
+  const { t, tError, ...formats } = textsIn('en');
+  const own = (code) => `admin.error.${code}`;
+  const value = {
+    language: 'en',
+    t,
+    tError: (code) => (own(code) in en ? t(own(code)) : tError(code)),
+    ...formats,
+  };
+  return (
+    <LanguageContext.Provider value={value}>
+      <div lang="en">{children}</div>
+    </LanguageContext.Provider>
+  );
+}
+
+function textsIn(language) {
   // Fall back to English, then to the key, so a missing text is never blank.
   // {name} in a text is replaced by params.name.
   const t = (key, params = {}) =>
@@ -62,11 +90,5 @@ export function LanguageProvider({ children }) {
     return formatTime(value);
   };
 
-  return (
-    <LanguageContext.Provider
-      value={{ language, setLanguage, t, tError, formatTime, formatWaitTime, formatDayTime }}
-    >
-      {children}
-    </LanguageContext.Provider>
-  );
+  return { t, tError, formatTime, formatWaitTime, formatDayTime };
 }

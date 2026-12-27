@@ -5,7 +5,7 @@ import uuid
 import pytest
 
 from app.services import provisioning
-from tests.helpers import TenantRef, World, mint_admin_token
+from tests.helpers import TenantRef, World, open_admin_session
 
 
 @pytest.mark.parametrize(
@@ -45,7 +45,7 @@ def test_admin_cannot_reach_another_tenant(world: World, tenant_b: TenantRef) ->
         site_id=None,
         mobile=None,
     )
-    token = mint_admin_token(tenant_b.tenant_id, admin_b.id)
+    token = open_admin_session(world.app_engine, tenant_b.tenant_id, admin_b.id)
     user = f"/admin/users/{world.guard.user_id}"
     assert world.post(f"{user}/reset-pin", token=token).status_code == 404
     assert world.post(f"{user}/backup-code", token=token).status_code == 404

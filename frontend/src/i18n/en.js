@@ -1,10 +1,12 @@
 // Every text the user sees, in English. Keep the same keys in hi.js.
+import admin from './admin.en.js';
+
 export default {
   'language.label': 'Language',
   'language.en': 'English',
   'language.hi': 'हिन्दी',
 
-  'admin.title': 'Admin',
+  ...admin,
 
   'common.back': 'Back',
   'common.cancel': 'Cancel',
@@ -251,6 +253,15 @@ export default {
   'error.sms_unavailable': 'The OTP could not be sent. Use a backup code, or go back and try again.',
   'error.user_not_found': 'This user was not found.',
   'error.validation_error': 'Something is not filled in correctly. Check it and try again.',
+
+  // Codes from admin sign-in. The admin area shows its own texts (admin.error.*).
+  'error.account_blocked': 'This account is blocked. Contact VisitorPass support.',
+  'error.password_too_weak': 'This password is too easy to guess. Choose another one.',
+  'error.password_unchanged': 'The new password must be different from the current one.',
+  'error.recovery_code_invalid': 'This recovery code is wrong or already used.',
+  'error.temporary_password_expired': 'This temporary password is too old. Ask for a new one.',
+  'error.totp_invalid': 'This code is wrong or already used. Enter the next one.',
+  'error.wrong_step': 'This step is not possible now. Please sign in again.',
 
   // Codes from visitor entry
   'error.country_code_not_allowed': 'Numbers from this country are not accepted here.',

@@ -3,6 +3,8 @@
 from app.models.approvals import ApprovalLink, VisitApproval
 from app.models.audit import AuditEvent
 from app.models.auth import (
+    AdminCredential,
+    AdminRecoveryCode,
     AuthSession,
     BackupCode,
     Gate,
@@ -16,6 +18,8 @@ from app.models.tenancy import Site, Tenant
 from app.models.visits import Host, IdempotencyKey, PhotoUpload, Visit, Visitor
 
 __all__ = [
+    "AdminCredential",
+    "AdminRecoveryCode",
     "ApprovalLink",
     "AuditEvent",
     "AuthSession",

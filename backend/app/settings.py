@@ -54,6 +54,9 @@ class Settings(BaseModel):
     jwt_secret: Secret
     # Keys the HMAC of OTPs and backup codes. No default on purpose.
     otp_hmac_key: Secret
+    # Admins' authenticator secrets are computed from it, and it keys the HMAC of their recovery
+    # codes (docs/decisions/0013). Changing it makes every admin set up again. No default.
+    admin_auth_key: Secret
 
     # SMS. The fallback is tried when the primary fails. Keys and IDs come from the provider.
     sms_backend: Literal["console", "msg91", "fast2sms"] = "console"
@@ -87,6 +90,14 @@ class Settings(BaseModel):
     otp_sends_per_device_per_hour: PositiveInt = 10
     backup_code_ttl_minutes: PositiveInt = 60
 
+    # Admin sign-in (docs/decisions/0013). The lockout numbers above apply to admins too.
+    admin_pending_token_minutes: PositiveInt = 10
+    admin_session_hours: PositiveInt = 8
+    admin_idle_minutes: PositiveInt = 30
+    # Wrong codes since the last completed sign-in, before only the operator can unlock.
+    admin_max_code_failures: PositiveInt = 20
+    temporary_password_hours: PositiveInt = 72
+
     # Visitor entry (docs/decisions/0009). Visitor OTPs have their own send limits, so a busy
     # gate cannot stop guards from signing in.
     visitor_otp_sends_per_mobile_per_hour: PositiveInt = 5
@@ -109,9 +120,12 @@ class Settings(BaseModel):
 
     @model_validator(mode="after")
     def _check_secrets_and_backends(self) -> Self:
-        secrets = (self.jwt_secret.get_secret_value(), self.otp_hmac_key.get_secret_value())
-        if secrets[0] == secrets[1]:
-            raise ValueError("JWT_SECRET and OTP_HMAC_KEY must be different")
+        secrets = [
+            key.get_secret_value()
+            for key in (self.jwt_secret, self.otp_hmac_key, self.admin_auth_key)
+        ]
+        if len(set(secrets)) < len(secrets):
+            raise ValueError("JWT_SECRET, OTP_HMAC_KEY and ADMIN_AUTH_KEY must be different")
         if self.app_env != "local":
             if any(s.startswith(PLACEHOLDER_PREFIX) for s in secrets):
                 raise ValueError("the placeholder secrets are allowed only with APP_ENV=local")

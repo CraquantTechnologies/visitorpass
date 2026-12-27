@@ -1,7 +1,7 @@
-"""Shared pieces of guard sign-in: loading a guard, lockout, and audit events.
+"""Shared pieces of sign-in: loading a guard, lockout, and audit events. Admins use the last two.
 
 Lock order in every transaction, so two requests cannot deadlock: the user row, then device
-rows, then sessions and shifts, and the audit chain last.
+rows or an admin's credentials, then sessions and shifts, and the audit chain last.
 """
 
 import uuid
@@ -69,7 +69,7 @@ def is_locked(user: User, now: datetime) -> bool:
 
 
 def count_failure(user: User, now: datetime) -> bool:
-    """Count one wrong PIN or backup code. True if this one locked the account."""
+    """Count one wrong PIN, password or code. True if this one locked the account."""
     settings = get_settings()
     user.failed_attempts += 1
     if user.failed_attempts < settings.pin_max_attempts:
@@ -92,9 +92,12 @@ def audit(
     entity: tuple[str, uuid.UUID] | None = None,
     **payload: Any,
 ) -> None:
-    """Append one event about a guard. Call it last: it holds the tenant's audit lock."""
+    """Append one event about a user. Call it last: it holds the tenant's audit lock.
+
+    The roles guard and admin are also the names of the actor types.
+    """
     session.flush()
-    actor = actor or Actor("guard", user.id)
+    actor = actor or Actor(user.role, user.id)
     entity_type, entity_id = entity or ("user", user.id)
     append_event(
         session,

@@ -6,12 +6,14 @@ from typing import Any
 
 import httpx
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, Row, text
+from sqlalchemy import Engine, Row, select, text
 
 from app.db import tenant_session
+from app.models import User
 from app.providers.sms import DeliveryReceipt, SendResult, SmsProviderError
-from app.security import AccessClaims, new_access_token
+from app.security import utcnow
 from app.services import provisioning
+from app.services.sessions import start_admin_session
 from app.services.tenant_settings import set_setting
 
 
@@ -168,7 +170,7 @@ class World:
         set_setting(self.owner_engine, self.tenant_id, name, value)
 
     def admin_token(self) -> str:
-        return mint_admin_token(self.tenant_id, self.admin_id)
+        return open_admin_session(self.app_engine, self.tenant_id, self.admin_id)
 
     # database
 
@@ -187,9 +189,11 @@ class World:
         return self.rows("SELECT * FROM audit_events ORDER BY seq DESC LIMIT 1")[0]
 
 
-def mint_admin_token(tenant_id: uuid.UUID, admin_id: uuid.UUID) -> str:
-    """Admin sign-in is a later slice, so tests sign the token themselves."""
-    return new_access_token(AccessClaims(tenant_id=tenant_id, user_id=admin_id, role="admin"))
+def open_admin_session(engine: Engine, tenant_id: uuid.UUID, admin_id: uuid.UUID) -> str:
+    """An access token without the steps of signing in, which tests/admin.py goes through."""
+    with tenant_session(tenant_id, engine=engine) as session:
+        user = session.scalars(select(User).where(User.id == admin_id)).one()
+        return start_admin_session(session, user, utcnow()).access_token
 
 
 def add_guard(

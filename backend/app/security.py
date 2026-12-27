@@ -1,11 +1,13 @@
-"""PIN hashing, keyed digests, one-time codes and signed tokens (docs/decisions/0007).
+"""PIN and password hashing, keyed digests, one-time codes and signed tokens.
 
-Nothing here logs. Never put a PIN, OTP, backup code or token in a log line or an exception.
+See docs/decisions/0007 (guards) and 0013 (admins).
+Nothing here logs. Never put a PIN, password, code or token in a log line or an exception.
 """
 
 import hashlib
 import hmac
 import secrets
+import unicodedata
 import uuid
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
@@ -21,6 +23,8 @@ from app.settings import get_settings
 # No 0, O, 1, I or L, which look alike when read out or written down.
 BACKUP_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 BACKUP_CODE_LENGTH = 10
+TEMPORARY_PASSWORD_LENGTH = 16
+TOTP_SECRET_BYTES = 20
 
 _ALGORITHM = "HS256"
 _ISSUER = "visitorpass"
@@ -56,6 +60,36 @@ def verify_pin(pin_hash: str | None, pin: str) -> bool:
     return pin_hash is not None
 
 
+# Admin passwords, hashed like PINs
+
+
+def _in_groups(raw: str) -> str:
+    return "-".join(raw[i : i + 4] for i in range(0, len(raw), 4))
+
+
+def _random_code(length: int) -> str:
+    return _in_groups("".join(secrets.choice(BACKUP_CODE_ALPHABET) for _ in range(length)))
+
+
+def new_temporary_password() -> str:
+    """To be typed as shown, hyphens included."""
+    return _random_code(TEMPORARY_PASSWORD_LENGTH)
+
+
+def _normalised_password(password: str) -> str:
+    # Keyboards can send the same letter in different Unicode forms.
+    return unicodedata.normalize("NFKC", password)
+
+
+def hash_password(password: str) -> str:
+    return _hasher.hash(_normalised_password(password))
+
+
+def verify_password(password_hash: str | None, password: str) -> bool:
+    """Check a password. With no hash, do the same work anyway, so timing does not tell."""
+    return verify_pin(password_hash, _normalised_password(password))
+
+
 # One-time codes, stored only as an HMAC
 
 
@@ -74,14 +108,36 @@ def otp_digest(challenge_id: uuid.UUID, code: str) -> bytes:
 
 def new_backup_code() -> str:
     """A code in display form, for example K7M2-9QXD-4F."""
-    raw = "".join(secrets.choice(BACKUP_CODE_ALPHABET) for _ in range(BACKUP_CODE_LENGTH))
-    return "-".join(raw[i : i + 4] for i in range(0, len(raw), 4))
+    return _random_code(BACKUP_CODE_LENGTH)
 
 
 def backup_code_digest(tenant_id: uuid.UUID, user_id: uuid.UUID, code: str) -> bytes:
     """Digest of a code as typed: case, spaces and hyphens do not matter."""
-    normalised = code.upper().replace("-", "").replace(" ", "")
-    return _keyed_digest("backup_code", str(tenant_id), str(user_id), normalised)
+    return _keyed_digest("backup_code", str(tenant_id), str(user_id), _typed_code(code))
+
+
+def _typed_code(code: str) -> str:
+    return code.upper().replace("-", "").replace(" ", "")
+
+
+def _admin_digest(*parts: str) -> bytes:
+    key = get_settings().admin_auth_key.get_secret_value().encode()
+    return hmac.new(key, "\x1f".join(parts).encode(), hashlib.sha256).digest()
+
+
+def new_recovery_code() -> str:
+    """An admin's recovery code, in the form of a guard's backup code."""
+    return new_backup_code()
+
+
+def recovery_code_digest(tenant_id: uuid.UUID, user_id: uuid.UUID, code: str) -> bytes:
+    return _admin_digest("recovery_code", str(tenant_id), str(user_id), _typed_code(code))
+
+
+def totp_secret(tenant_id: uuid.UUID, user_id: uuid.UUID, setup_id: uuid.UUID) -> bytes:
+    """The authenticator secret of one set-up. It is computed each time and never stored."""
+    digest = _admin_digest("totp", str(tenant_id), str(user_id), str(setup_id))
+    return digest[:TOTP_SECRET_BYTES]
 
 
 def request_digest(action: str, body: str) -> bytes:
@@ -118,6 +174,21 @@ class PendingClaims(BaseModel):
     device_uid: uuid.UUID
 
 
+class AdminPendingClaims(BaseModel):
+    """An admin's password accepted; good only for the remaining steps of signing in.
+
+    password_set_at ties it to that password. setup_id and setup_checked say which authenticator
+    set-up this browser started, and whether its first code was right.
+    """
+
+    typ: Literal["admin_pending"] = "admin_pending"
+    tenant_id: uuid.UUID
+    user_id: uuid.UUID
+    password_set_at: datetime
+    setup_id: uuid.UUID | None = None
+    setup_checked: bool = False
+
+
 class AccessClaims(BaseModel):
     typ: Literal["access"] = "access"
     tenant_id: uuid.UUID
@@ -148,7 +219,7 @@ class RefreshClaims(BaseModel):
     jti: uuid.UUID
 
 
-Claims = PendingClaims | AccessClaims | RefreshClaims | VisitorOtpClaims
+Claims = PendingClaims | AdminPendingClaims | AccessClaims | RefreshClaims | VisitorOtpClaims
 _claims_adapter: TypeAdapter[Claims] = TypeAdapter(Annotated[Claims, Field(discriminator="typ")])
 
 
@@ -159,9 +230,9 @@ def encode_token(claims: Claims, expires_at: datetime) -> str:
     return jwt.encode(payload, key, algorithm=_ALGORITHM)
 
 
-def decode_token[C: (PendingClaims, AccessClaims, RefreshClaims, VisitorOtpClaims)](
-    kind: type[C], token: str
-) -> C | None:
+def decode_token[
+    C: (PendingClaims, AdminPendingClaims, AccessClaims, RefreshClaims, VisitorOtpClaims)
+](kind: type[C], token: str) -> C | None:
     """Return the claims if the token is genuine, unexpired and of this kind."""
     try:
         payload = jwt.decode(
@@ -179,6 +250,11 @@ def decode_token[C: (PendingClaims, AccessClaims, RefreshClaims, VisitorOtpClaim
 
 def new_pending_token(claims: PendingClaims) -> str:
     minutes = get_settings().pending_token_minutes
+    return encode_token(claims, utcnow() + timedelta(minutes=minutes))
+
+
+def new_admin_pending_token(claims: AdminPendingClaims) -> str:
+    minutes = get_settings().admin_pending_token_minutes
     return encode_token(claims, utcnow() + timedelta(minutes=minutes))
 
 

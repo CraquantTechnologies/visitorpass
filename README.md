@@ -48,7 +48,7 @@ While working on the frontend, `cd frontend && npx vitest` reruns the tests on e
 ## Setting up a client
 
 These commands run as the schema owner (`MIGRATION_DATABASE_URL`) and write audit events. A
-temporary PIN or backup code is printed once and never stored in clear. Run them in `backend/`:
+temporary PIN, password or backup code is printed once and never stored in clear. Run them in `backend/`:
 
 ```sh
 alias vp='uv run --locked --env-file ../.env python -m app.cli'
@@ -57,9 +57,13 @@ vp create-tenant --code acme --name "Acme Forgings"          # code: 3 to 20 of 
 vp create-site --tenant acme --name "Pune plant"             # prints the site ID
 vp create-gate --tenant acme --site SITE_ID --name "Main gate"
 vp create-user --tenant acme --role guard --code g1 --name "Ravi" --site SITE_ID --mobile 9876543210
-vp create-user --tenant acme --role admin --code boss --name "Asha"
+vp create-user --tenant acme --role admin --code boss --name "Asha"   # prints a temporary password
 vp reset-pin --tenant acme --user g1                         # new temporary PIN, clears a lockout
 vp issue-backup-code --tenant acme --user g1                 # stands in for the OTP once, for 1 hour
+vp list-admins --tenant acme                                 # state of each admin, never a secret
+vp reset-admin-password --tenant acme --user boss            # new temporary password, clears a lock
+vp reset-admin-totp --tenant acme --user boss                # lost phone: authenticator off, new password
+vp set-admin-active --tenant acme --user boss --active false # also signs the admin out
 vp set-setting --tenant acme --name otp_at_check_in --value true
 vp set-setting --tenant acme --name allowed_country_codes --value +91,+971
 vp set-setting --tenant acme --name approval_expiry_minutes --value 45
@@ -79,6 +83,23 @@ A host is at every site unless `create-host` gets `--site SITE_ID`. `create-host
 `--site` (or `--all-sites`). Disabling a host or changing the mobile stops the links already sent.
 
 Uploaded photos are kept in `backend/var/photos`, which git ignores; change it with `PHOTO_DIR`.
+
+## Admin sign-in
+
+After pulling this slice, add `ADMIN_AUTH_KEY` to `.env` (at least 32 characters, for example from
+`openssl rand -hex 32`) and run `make migrate` once: it applies migration 0006. An admin made before
+that has no password; give one with `vp reset-admin-password`.
+
+1. Open http://localhost:5173/admin and enter the company code, login and temporary password. It
+   works for 72 hours.
+2. Choose a password of at least 12 characters.
+3. Scan the QR code with an authenticator app, or type the setup key, and enter the app's code.
+4. Save the 10 recovery codes and press "I saved them". Only then is the authenticator on.
+
+After that, sign-in takes the password and a code from the app, or a recovery code. A session ends
+after 30 minutes without use, after 8 hours, or when the tab is closed. Keep `ADMIN_AUTH_KEY`: if it
+changes, every admin needs `vp reset-admin-totp`. The reasons are in
+`docs/decisions/0013-admin-sign-in.md`.
 
 ## SMS and host approval
 
@@ -124,7 +145,7 @@ The reasons are in `docs/decisions/0012-host-approval-link-and-sms-providers.md`
 
 ## Older .env files
 
-An `.env` made before guard sign-in needs `JWT_SECRET` and `OTP_HMAC_KEY` (see `.env.example`).
-The backend does not start without them.
+An `.env` made before guard sign-in needs `JWT_SECRET` and `OTP_HMAC_KEY`, and one made before admin
+sign-in needs `ADMIN_AUTH_KEY` (see `.env.example`). The backend does not start without them.
 
 `.env` is for local use only and is ignored by git. Never commit real secrets.

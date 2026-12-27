@@ -1,4 +1,4 @@
-"""Admin actions on guards and their devices. Admin sign-in itself is a later slice."""
+"""Admin actions on guards and their devices. Signing in is in app.routes.admin_auth."""
 
 import uuid
 from typing import Annotated

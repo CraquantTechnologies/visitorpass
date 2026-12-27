@@ -1,14 +1,15 @@
 """Set-up commands for Craquant staff: python -m app.cli <command> --help
 
 Runs as the schema owner (MIGRATION_DATABASE_URL), because the app role cannot create tenants,
-gates or users. Every command writes an audit event with actor type system. Temporary PINs and
-backup codes are printed once and never stored in clear.
+gates or users. Every change writes an audit event with actor type system. Temporary PINs and
+passwords and backup codes are printed once and never stored in clear.
 """
 
 import argparse
 import sys
 import uuid
 from collections.abc import Sequence
+from datetime import UTC
 
 from sqlalchemy import Engine, create_engine
 from sqlalchemy.exc import IntegrityError
@@ -16,10 +17,12 @@ from sqlalchemy.exc import IntegrityError
 from app.db import resolve_tenant_code
 from app.errors import Refusal
 from app.models import Host
-from app.services import hosts, provisioning
+from app.services import admins, hosts, provisioning
 from app.services.guards import SYSTEM
 from app.services.tenant_settings import SETTING_NAMES, set_setting
 from app.settings import get_settings
+
+ADMIN_COMMANDS = ("list-admins", "reset-admin-password", "reset-admin-totp", "set-admin-active")
 
 
 class CliError(Exception):
@@ -48,7 +51,7 @@ def _parser() -> argparse.ArgumentParser:
     user.add_argument("--role", required=True, choices=["guard", "admin"])
     user.add_argument("--code", required=True, help="user code: 2 to 20 of a-z, 0-9 and hyphen")
     user.add_argument("--name", required=True)
-    user.add_argument("--site", type=uuid.UUID, help="site ID; required for a guard")
+    user.add_argument("--site", type=uuid.UUID, help="site ID; for a guard only, and required")
     user.add_argument("--mobile", help="required for a guard")
 
     for name, text in (
@@ -58,6 +61,25 @@ def _parser() -> argparse.ArgumentParser:
         command = commands.add_parser(name, help=text)
         command.add_argument("--tenant", required=True, help="tenant code")
         command.add_argument("--user", required=True, help="the guard's user code")
+
+    for name, text in (
+        ("reset-admin-password", "give an admin a new temporary password and clear a lock"),
+        (
+            "reset-admin-totp",
+            "remove an admin's authenticator and recovery codes, and give a temporary password",
+        ),
+    ):
+        command = commands.add_parser(name, help=text)
+        command.add_argument("--tenant", required=True, help="tenant code")
+        command.add_argument("--user", required=True, help="the admin's login")
+
+    active = commands.add_parser("set-admin-active", help="disable or enable an admin")
+    active.add_argument("--tenant", required=True, help="tenant code")
+    active.add_argument("--user", required=True, help="the admin's login")
+    active.add_argument("--active", required=True, choices=["true", "false"])
+
+    admin_list = commands.add_parser("list-admins", help="show a client's admins")
+    admin_list.add_argument("--tenant", required=True, help="tenant code")
 
     setting = commands.add_parser("set-setting", help="change one of a client's settings")
     setting.add_argument("--tenant", required=True, help="tenant code")
@@ -110,6 +132,49 @@ def _host_line(host: Host) -> str:
     )
 
 
+def _admin_line(admin: admins.AdminInfo) -> str:
+    parts = [
+        str(admin.id),
+        admin.user_code,
+        admin.name,
+        "active" if admin.active else "disabled",
+        admin.password,
+        f"authenticator {'on' if admin.authenticator else 'off'}",
+        f"{admin.recovery_codes_left} recovery codes left",
+    ]
+    if admin.blocked:
+        parts.append("blocked after too many wrong codes")
+    elif admin.locked_until is not None:
+        parts.append(f"locked until {admin.locked_until.astimezone(UTC):%Y-%m-%d %H:%M} UTC")
+    return "  ".join(parts)
+
+
+def _temporary_password_lines(password: str) -> list[str]:
+    hours = get_settings().temporary_password_hours
+    return [
+        f"temporary password (shown once): {password}",
+        f"it works for {hours} hours; the admin signs in at /admin and chooses a new one",
+    ]
+
+
+def _run_admin_command(engine: Engine, tenant_id: uuid.UUID, args: argparse.Namespace) -> list[str]:
+    if args.command == "list-admins":
+        return [_admin_line(a) for a in admins.list_admins(engine, tenant_id)] or ["no admins"]
+    unknown = CliError(f"no admin has the login {args.user!r}")
+    if args.command == "set-admin-active":
+        changed = admins.set_active(engine, tenant_id, args.user, args.active == "true")
+        if changed is None:
+            raise unknown
+        state = "active" if args.active == "true" else "disabled"
+        return [f"{args.user} is {'now' if changed else 'already'} {state}"]
+    password = admins.reset_password(
+        engine, tenant_id, args.user, reset_totp=args.command == "reset-admin-totp"
+    )
+    if password is None:
+        raise unknown
+    return _temporary_password_lines(password)
+
+
 def _tenant_id(engine: Engine, code: str) -> uuid.UUID:
     tenant_id = resolve_tenant_code(code, engine=engine)
     if tenant_id is None:
@@ -131,6 +196,8 @@ def _run(engine: Engine, args: argparse.Namespace) -> list[str]:
     if args.command == "create-user":
         if args.role == "guard" and (args.site is None or args.mobile is None):
             raise CliError("a guard needs --site and --mobile")
+        if args.role == "admin" and args.site is not None:
+            raise CliError("an admin sees every site; leave out --site")
         user = provisioning.create_user(
             engine,
             tenant_id,
@@ -143,7 +210,12 @@ def _run(engine: Engine, args: argparse.Namespace) -> list[str]:
         lines = [f"user ID: {user.id}"]
         if user.temporary_pin is not None:
             lines.append(f"temporary PIN (shown once): {user.temporary_pin}")
+        if user.temporary_password is not None:
+            lines += _temporary_password_lines(user.temporary_password)
         return lines
+
+    if args.command in ADMIN_COMMANDS:
+        return _run_admin_command(engine, tenant_id, args)
 
     if args.command == "set-setting":
         old, new = set_setting(engine, tenant_id, args.name, args.value)

@@ -1,12 +1,14 @@
-"""Guard sessions: refresh tokens that rotate on every use (docs/decisions/0007).
+"""Sessions: refresh tokens that rotate on every use (docs/decisions/0007 and 0013).
 
 One row per refresh token, stored as a hash. All tokens from one sign-in share a family_id
 and one fixed end time. Presenting a token that is no longer current revokes the family.
+A guard's session is tied to a device. An admin's is not, but it also ends when it is not used.
 """
 
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
@@ -46,13 +48,22 @@ class TokenPair:
 def access_token_for(user: User, family_id: uuid.UUID, session_ends: datetime) -> str:
     scope: Scope = "pin_change" if user.must_change_pin else "full"
     claims = AccessClaims(
-        tenant_id=user.tenant_id, user_id=user.id, role="guard", scope=scope, family_id=family_id
+        tenant_id=user.tenant_id,
+        user_id=user.id,
+        role="admin" if user.role == "admin" else "guard",
+        scope=scope,
+        family_id=family_id,
     )
     return new_access_token(claims, session_ends=session_ends)
 
 
 def _add_token(
-    session: Session, user: User, device_id: uuid.UUID, family_id: uuid.UUID, ends_at: datetime
+    session: Session,
+    user: User,
+    device_id: uuid.UUID | None,
+    family_id: uuid.UUID,
+    ends_at: datetime,
+    now: datetime,
 ) -> tuple[AuthSession, TokenPair]:
     claims = RefreshClaims(tenant_id=user.tenant_id, user_id=user.id, jti=uuid.uuid4())
     refresh_token = encode_token(claims, ends_at)
@@ -64,6 +75,7 @@ def _add_token(
         device_id=device_id,
         token_hash=token_hash(refresh_token),
         expires_at=ends_at,
+        last_used_at=now if device_id is None else None,
     )
     session.add(row)
     session.flush()
@@ -77,7 +89,12 @@ def _add_token(
 
 def start_session(session: Session, user: User, device: GuardDevice, now: datetime) -> TokenPair:
     ends_at = now + timedelta(hours=get_settings().session_hours)
-    return _add_token(session, user, device.id, uuid.uuid4(), ends_at)[1]
+    return _add_token(session, user, device.id, uuid.uuid4(), ends_at, now)[1]
+
+
+def start_admin_session(session: Session, user: User, now: datetime) -> TokenPair:
+    ends_at = now + timedelta(hours=get_settings().admin_session_hours)
+    return _add_token(session, user, None, uuid.uuid4(), ends_at, now)[1]
 
 
 def revoke_user_sessions(session: Session, user_id: uuid.UUID, now: datetime) -> None:
@@ -99,7 +116,7 @@ def revoke_family(session: Session, family_id: uuid.UUID, now: datetime) -> None
 def family_end(
     session: Session, user_id: uuid.UUID, family_id: uuid.UUID | None, now: datetime
 ) -> datetime | None:
-    """When the guard's session ends, or None if it is revoked or already over."""
+    """When the user's session ends, or None if it is revoked or already over."""
     return session.scalar(
         select(AuthSession.expires_at)
         .where(
@@ -174,22 +191,24 @@ def refresh_session(engine: Engine, refresh_token: str) -> TokenPair | Refusal:
             revoke_family(session, row.family_id, now)
             return DEVICE_REVOKED
 
-        # A token that was rotated, or replaced by a retry, is no longer the current one.
-        if row.rotated_at is not None or row.revoked_at is not None:
-            successor = _successor_in_grace(session, row, now)
-            if successor is None:
-                revoke_family(session, row.family_id, now)
-                audit(
-                    session,
-                    user,
-                    "auth.logout",
-                    reason_code="refresh_reuse",
-                    device_id=row.device_id,
-                )
-                return SESSION_ENDED
-            successor.revoked_at = now
+        return rotate(session, user, row, now)
 
-        new_row, pair = _add_token(session, user, row.device_id, row.family_id, row.expires_at)
-        row.rotated_at = row.rotated_at or now
-        row.replaced_by = new_row.id
-        return pair
+
+def rotate(session: Session, user: User, row: AuthSession, now: datetime) -> TokenPair | Refusal:
+    """Replace this refresh token, or end the session if it is no longer the current one."""
+    # A token that was rotated, or replaced by a retry, is no longer the current one.
+    if row.rotated_at is not None or row.revoked_at is not None:
+        successor = _successor_in_grace(session, row, now)
+        if successor is None:
+            revoke_family(session, row.family_id, now)
+            payload: dict[str, Any] = {"reason_code": "refresh_reuse"}
+            if row.device_id is not None:
+                payload["device_id"] = row.device_id
+            audit(session, user, "auth.logout", **payload)
+            return SESSION_ENDED
+        successor.revoked_at = now
+
+    new_row, pair = _add_token(session, user, row.device_id, row.family_id, row.expires_at, now)
+    row.rotated_at = row.rotated_at or now
+    row.replaced_by = new_row.id
+    return pair
