@@ -233,7 +233,9 @@ FAST2SMS = {
 def _settings(**values: Any) -> Settings:
     base = {"app_env": "local", "database_url": "postgresql://x"}
     return Settings.model_validate(
-        base | {"jwt_secret": "a" * 32, "otp_hmac_key": "b" * 32} | values
+        base
+        | {"jwt_secret": "a" * 32, "otp_hmac_key": "b" * 32, "admin_auth_key": "c" * 32}
+        | values
     )
 
 

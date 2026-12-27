@@ -79,4 +79,5 @@ def test_codes_use_the_same_fallback() -> None:
 def test_the_link_address_must_be_plain(url: str) -> None:
     values = {"app_env": "local", "database_url": "postgresql://x", "approval_link_base_url": url}
     with pytest.raises(ValidationError, match="plain address"):
-        Settings.model_validate(values | {"jwt_secret": "a" * 32, "otp_hmac_key": "b" * 32})
+        keys = {"jwt_secret": "a" * 32, "otp_hmac_key": "b" * 32, "admin_auth_key": "c" * 32}
+        Settings.model_validate(values | keys)

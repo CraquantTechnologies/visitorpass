@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from app.errors import install_error_handlers
 from app.routes import (
     admin,
+    admin_auth,
     approvals,
     auth,
     checkout,
@@ -32,6 +33,18 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="VisitorPass API", lifespan=lifespan)
 install_error_handlers(app)
 app.include_router(health.router)
-for module in (auth, guard, shifts, visitor_otp, photos, hosts, visits, approvals, checkout, admin):
+for module in (
+    auth,
+    guard,
+    shifts,
+    visitor_otp,
+    photos,
+    hosts,
+    visits,
+    approvals,
+    checkout,
+    admin_auth,
+    admin,
+):
     app.include_router(module.router, prefix=API_PREFIX)
 app.include_router(approvals.host_router, prefix=API_PREFIX)

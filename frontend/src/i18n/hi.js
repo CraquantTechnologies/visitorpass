@@ -1,10 +1,13 @@
 // Hindi in Devanagari with everyday English words (docs/decisions/0002). Same keys as en.js.
+import admin from './admin.en.js';
+
 export default {
   'language.label': 'भाषा',
   'language.en': 'English',
   'language.hi': 'हिन्दी',
 
-  'admin.title': 'एडमिन',
+  // The admin area is in English for now. Hindi can replace these texts key by key.
+  ...admin,
 
   'common.back': 'वापस',
   'common.cancel': 'कैंसल करें',
@@ -252,6 +255,15 @@ export default {
   'error.sms_unavailable': 'OTP नहीं भेजा जा सका। बैकअप कोड डालें, या वापस जाकर फिर से कोशिश करें।',
   'error.user_not_found': 'यह यूज़र नहीं मिला।',
   'error.validation_error': 'कुछ जानकारी सही नहीं भरी है। देखकर फिर से कोशिश करें।',
+
+  // Codes from admin sign-in. The admin area shows its own texts (admin.error.*).
+  'error.account_blocked': 'यह अकाउंट ब्लॉक है। VisitorPass सपोर्ट से बात करें।',
+  'error.password_too_weak': 'यह पासवर्ड बहुत आसान है। दूसरा पासवर्ड चुनें।',
+  'error.password_unchanged': 'नया पासवर्ड अभी के पासवर्ड से अलग होना चाहिए।',
+  'error.recovery_code_invalid': 'यह रिकवरी कोड ग़लत है या इस्तेमाल हो चुका है।',
+  'error.temporary_password_expired': 'यह टेम्पररी पासवर्ड पुराना हो गया है। नया पासवर्ड माँगें।',
+  'error.totp_invalid': 'यह कोड ग़लत है या इस्तेमाल हो चुका है। अगला कोड डालें।',
+  'error.wrong_step': 'यह स्टेप अभी नहीं हो सकता। फिर से साइन इन करें।',
 
   // Codes from visitor entry
   'error.country_code_not_allowed': 'इस देश के नंबर यहाँ नहीं चलते।',

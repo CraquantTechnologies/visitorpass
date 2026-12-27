@@ -11,6 +11,7 @@ from app.db import get_engine
 from app.errors import ApiError, Refusal
 from app.providers.photos import PhotoStore
 from app.security import AccessClaims, decode_token
+from app.services.admin_auth import check_session
 from app.services.approvals import LinkMessage, record_delivery
 from app.services.otp import OtpMessage
 from app.services.photos import get_photo_store
@@ -73,13 +74,21 @@ def require_guard(claims: Annotated[AccessClaims, Depends(any_guard)]) -> Access
     return claims
 
 
-def require_admin(claims: Annotated[AccessClaims, Depends(current_claims)]) -> AccessClaims:
+EngineDep = Annotated[Engine, Depends(db_engine)]
+
+
+def require_admin(
+    claims: Annotated[AccessClaims, Depends(current_claims)], engine: EngineDep
+) -> AccessClaims:
+    """An admin whose session is still open. Unlike a guard's, it is looked up every time."""
     if claims.role != "admin" or claims.scope != "full":
         raise ApiError(FORBIDDEN)
+    refusal = check_session(engine, claims)
+    if refusal is not None:
+        raise ApiError(refusal)
     return claims
 
 
-EngineDep = Annotated[Engine, Depends(db_engine)]
 SmsDep = Annotated[SmsRoute, Depends(sms_provider)]
 PhotoStoreDep = Annotated[PhotoStore, Depends(photo_store)]
 AnyGuard = Annotated[AccessClaims, Depends(any_guard)]

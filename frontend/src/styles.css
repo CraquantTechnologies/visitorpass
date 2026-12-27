@@ -333,3 +333,21 @@ button.choice {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem;
 }
+
+/* Setup keys and recovery codes: letters that are easy to tell apart. */
+.secret {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, 'Roboto Mono', monospace;
+  overflow-wrap: anywhere;
+}
+
+ol.card {
+  padding-left: 2.75rem;
+}
+
+/* White around the code whatever the page colour, and never wider than a 360px phone. */
+.qr {
+  display: block;
+  width: 100%;
+  max-width: 16rem;
+  margin: 0.75rem auto;
+}

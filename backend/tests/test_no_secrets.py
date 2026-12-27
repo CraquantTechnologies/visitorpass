@@ -8,13 +8,16 @@ import pytest
 from pydantic import ValidationError
 
 from app.settings import Settings
+from tests.admin import PASSWORD, Admin
 from tests.entry import JPEG, NOTE, Entry
 from tests.helpers import World, wrong
+from tests.test_admin_isolation import TABLES as ADMIN_TABLES
 from tests.test_auth_isolation import TABLES
 from tests.test_visit_isolation import TABLES as VISIT_TABLES
 
 LONG_A = "a" * 32
 LONG_B = "b" * 32
+LONG_C = "c" * 32
 
 
 def test_no_secret_is_logged_or_stored(world: World, caplog: pytest.LogCaptureFixture) -> None:
@@ -106,6 +109,47 @@ def test_visitor_entry_logs_nothing_personal(
         assert f",{code}," not in stored
 
 
+def test_admin_sign_in_leaves_no_secret(world: World, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    admin = Admin.begin(world)
+    temporary = admin.password
+    pending = [admin.pending()]
+    pending.append(admin.set_password(pending[0]).json()["pending_token"])
+    started = admin.post("totp/start", {"pending_token": pending[1]}).json()
+    admin.secret = base64.b32decode(started["secret"])
+    code = admin.code()
+    confirmed = admin.confirm(started["pending_token"]).json()
+    tokens = [admin.finish(confirmed["pending_token"]).json()]
+    tokens.append(admin.refresh(tokens[0]["refresh_token"]).json())
+    last = admin.pending()
+    recovery = admin.recovery_codes[0]
+    replies = [
+        admin.login("not the password").text,
+        admin.verify(last, recovery_code="WRONG-CODE").text,
+        admin.verify(last, code="12345x").text,
+        admin.post("password", {"pending_token": last, "new_password": PASSWORD * 20}).text,
+    ]
+    tokens.append(admin.verify(last, recovery_code=recovery).json())
+
+    stored = "\n".join(
+        world.rows(f"SELECT string_agg(t::text, ' ') AS s FROM {table} t")[0].s or ""  # noqa: S608
+        for table in (*TABLES, *ADMIN_TABLES, "audit_events")
+    )
+    secrets = [temporary, PASSWORD, started["secret"], started["otpauth_uri"], *pending, last]
+    secrets += [started["pending_token"], confirmed["pending_token"]]
+    # bytea columns print as hex
+    secrets += [admin.secret.hex(), *admin.recovery_codes]
+    secrets += [c.replace("-", "") for c in admin.recovery_codes]
+    secrets += [t[k] for t in tokens for k in ("access_token", "refresh_token")]
+    for secret in secrets:
+        for place in (caplog.text, stored, *replies):
+            assert secret not in place
+    # Six digits can turn up by chance inside a UUID or a hash, so look for whole values.
+    for place in (caplog.text, stored):
+        assert not re.search(rf"(?<![0-9a-f]){code}(?![0-9a-f])", place)
+    assert "12345x" not in "".join(replies)
+
+
 def test_validation_error_does_not_echo_the_pin(world: World) -> None:
     response = world.login(pin="98765x")
     assert response.status_code == 422
@@ -120,12 +164,13 @@ def _settings(**overrides: str) -> Settings:
         "database_url": "postgresql://x",
         "jwt_secret": LONG_A,
         "otp_hmac_key": LONG_B,
+        "admin_auth_key": LONG_C,
     }
     values.update(overrides)
     return Settings.model_validate({k: v for k, v in values.items() if v != "MISSING"})
 
 
-@pytest.mark.parametrize("name", ["jwt_secret", "otp_hmac_key"])
+@pytest.mark.parametrize("name", ["jwt_secret", "otp_hmac_key", "admin_auth_key"])
 @pytest.mark.parametrize("value", ["MISSING", "", "x" * 31])
 def test_settings_refuse_a_missing_or_short_secret(name: str, value: str) -> None:
     _settings()
@@ -144,3 +189,7 @@ def test_local_only_settings_are_refused_elsewhere() -> None:
         _settings(app_env="production")
     with pytest.raises(ValidationError, match="must be different"):
         _settings(otp_hmac_key=LONG_A)
+    with pytest.raises(ValidationError, match="must be different"):
+        _settings(admin_auth_key=LONG_B)
+    with pytest.raises(ValidationError, match="placeholder"):
+        _settings(app_env="production", admin_auth_key=placeholder)

@@ -24,6 +24,9 @@ from app.services import provisioning
 from tests.entry import Entry
 from tests.helpers import FakeSms, TenantRef, World, add_guard, create_tenant
 
+# Never the developer's own key, whatever .env holds.
+os.environ["ADMIN_AUTH_KEY"] = "tests-only-admin-auth-key-" + "x" * 16
+
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 
 

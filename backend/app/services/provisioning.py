@@ -16,6 +16,7 @@ from app.errors import Refusal
 from app.mobile import normalise_mobile
 from app.models import BackupCode, Gate, Site, Tenant, User
 from app.security import backup_code_digest, hash_pin, new_backup_code, new_pin, utcnow
+from app.services.admins import add_credential
 from app.services.audit import append_event
 from app.services.guards import SYSTEM, Actor, audit, clear_failures, lock_guard
 from app.services.sessions import revoke_user_sessions
@@ -76,8 +77,9 @@ def create_gate(
 @dataclass(frozen=True)
 class NewUser:
     id: uuid.UUID
-    # Shown once and never stored. Admins sign in with a password (later slice), so None.
-    temporary_pin: str | None = field(repr=False)
+    # Shown once and never stored. A guard gets a PIN, an admin a password.
+    temporary_pin: str | None = field(default=None, repr=False)
+    temporary_password: str | None = field(default=None, repr=False)
 
 
 def create_user(
@@ -108,8 +110,9 @@ def create_user(
             )
         )
         session.flush()
+        password = add_credential(session, tenant_id, user_id) if role == "admin" else None
         _audit_created(session, tenant_id, "user", user_id, site_id)
-    return NewUser(id=user_id, temporary_pin=pin)
+    return NewUser(id=user_id, temporary_pin=pin, temporary_password=password)
 
 
 def find_guard_id(engine: Engine, tenant_id: uuid.UUID, user_code: str) -> uuid.UUID | None:

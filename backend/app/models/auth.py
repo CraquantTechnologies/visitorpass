@@ -1,4 +1,4 @@
-"""Guard sign-in tables. Policies and grants are in the Alembic migration 0002.
+"""Sign-in tables. Policies and grants are in the Alembic migrations 0002 and 0006.
 
 Every foreign key is composite and starts with tenant_id, because foreign key checks bypass
 row-level security.
@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     CheckConstraint,
     ForeignKey,
     ForeignKeyConstraint,
@@ -206,13 +207,19 @@ class OtpChallenge(_TenantRow, Base):
 
 
 class AuthSession(_TenantRow, Base):
-    """One row per refresh token. All tokens from one sign-in share family_id."""
+    """One row per refresh token. All tokens from one sign-in share family_id.
+
+    A guard's session has a device. An admin's has last_used_at instead.
+    """
 
     __tablename__ = "sessions"
     __table_args__ = (
         CheckConstraint("octet_length(token_hash) = 32", name="sessions_token_hash_check"),
         CheckConstraint(
             "(rotated_at IS NULL) = (replaced_by IS NULL)", name="sessions_rotated_check"
+        ),
+        CheckConstraint(
+            "(device_id IS NULL) = (last_used_at IS NOT NULL)", name="sessions_kind_check"
         ),
         UniqueConstraint("tenant_id", "id", name="sessions_tenant_id_id_key"),
         UniqueConstraint("tenant_id", "token_hash", name="sessions_token_hash_key"),
@@ -225,9 +232,60 @@ class AuthSession(_TenantRow, Base):
 
     family_id: Mapped[uuid.UUID] = mapped_column(_UUID)
     user_id: Mapped[uuid.UUID] = mapped_column(_UUID)
-    device_id: Mapped[uuid.UUID] = mapped_column(_UUID)
+    device_id: Mapped[uuid.UUID | None] = mapped_column(_UUID)
     token_hash: Mapped[bytes] = mapped_column(LargeBinary)
     expires_at: Mapped[datetime] = mapped_column(_TS)
     rotated_at: Mapped[datetime | None] = mapped_column(_TS)
     replaced_by: Mapped[uuid.UUID | None] = mapped_column(_UUID)
+    revoked_at: Mapped[datetime | None] = mapped_column(_TS)
+    last_used_at: Mapped[datetime | None] = mapped_column(_TS)
+
+
+class AdminCredential(_TenantRow, Base):
+    """How an admin signs in. The authenticator's secret is computed, never stored."""
+
+    __tablename__ = "admin_credentials"
+    __table_args__ = (
+        CheckConstraint(
+            "must_change_password = (temporary_password_expires_at IS NOT NULL)",
+            name="admin_credentials_temporary_check",
+        ),
+        CheckConstraint(
+            "totp_enabled_at IS NULL OR totp_setup_id IS NOT NULL",
+            name="admin_credentials_totp_check",
+        ),
+        CheckConstraint("code_failures >= 0", name="admin_credentials_code_failures_check"),
+        UniqueConstraint("tenant_id", "user_id", name="admin_credentials_user_key"),
+        _tenant_fk("admin_credentials_user_fkey", "user_id", "users"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(_UUID)
+    password_hash: Mapped[str] = mapped_column(Text)
+    must_change_password: Mapped[bool] = mapped_column(server_default=text("true"))
+    password_set_at: Mapped[datetime] = mapped_column(_TS)
+    temporary_password_expires_at: Mapped[datetime | None] = mapped_column(_TS)
+    # The newest set-up. It counts only once totp_enabled_at is set.
+    totp_setup_id: Mapped[uuid.UUID | None] = mapped_column(_UUID)
+    totp_enabled_at: Mapped[datetime | None] = mapped_column(_TS)
+    # The 30-second step of the last code used, so no code works twice.
+    totp_last_step: Mapped[int | None] = mapped_column(BigInteger)
+    # Wrong codes since the last completed sign-in. Wrong passwords count on the user.
+    code_failures: Mapped[int] = mapped_column(server_default=text("0"))
+
+
+class AdminRecoveryCode(_TenantRow, Base):
+    """Stands in for the authenticator once."""
+
+    __tablename__ = "admin_recovery_codes"
+    __table_args__ = (
+        CheckConstraint(
+            "octet_length(code_hash) = 32", name="admin_recovery_codes_code_hash_check"
+        ),
+        UniqueConstraint("tenant_id", "user_id", "code_hash", name="admin_recovery_codes_code_key"),
+        _tenant_fk("admin_recovery_codes_user_fkey", "user_id", "users"),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(_UUID)
+    code_hash: Mapped[bytes] = mapped_column(LargeBinary)
+    used_at: Mapped[datetime | None] = mapped_column(_TS)
     revoked_at: Mapped[datetime | None] = mapped_column(_TS)

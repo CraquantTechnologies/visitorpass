@@ -63,6 +63,8 @@ Every table carries `tenant_id`. Isolation is enforced twice: the API sets the t
 | `tenants` | client company, sign-in code, plan, retention days, OTP policy, allowed country codes, guard session length, feature flags | settings in one JSON column, changed only by the owner role; flags default off. Built so far: `otp_at_check_in`, `otp_at_check_out`, `allowed_country_codes`, `approval_expiry_minutes` |
 | `sites`, `gates` | factory or office, and its gates | a tenant has one or more sites |
 | `users` | guards and admins: role, name, site, registered mobile, PIN hash, active | PIN hashed with argon2; lockout after 5 wrong tries |
+| `admin_credentials` | one row per admin: password hash, temporary password expiry, authenticator set-up ID, last code step, wrong-code count | the authenticator's secret is computed, never stored; the app role cannot add a row (decision 0013) |
+| `admin_recovery_codes` | HMAC of each recovery code, used and revoked times | 10 per set-up, each works once |
 | `hosts` | name, mobile, email, department, active | optional on a visit |
 | `visitors` | visitor profiles: one or more per tenant and mobile, each with name, company, last visit | not unique on (`tenant_id`, `mobile`): several people can share a mobile, and the guard picks a profile or adds a new person |
 | `visits` | the core record, see below | one row per entry |
@@ -171,7 +173,7 @@ The audit trail is a Phase 1 feature because it is what lets a client check ever
 | Admin data | `host.created`, `host.updated`, `host.disabled`, `user.created`, `user.disabled`, `settings.changed` |
 | Data handling | `export.csv` (who and row count), `photo.viewed`, `purge.run` (counts), `audit.verified` |
 
-Added events: `shift.started`, `shift.ended` (with how it ended), `auth.backup_code_issued`, `auth.pin_reset`, `auth.pin_changed`, `device.revoked`, `tenant.created`, `site.created`, `gate.created`. `settings.changed` carries the old and new value of every setting. Not built: `approval.recorded_by_guard`, `visit.cancelled`.
+Added events: `shift.started`, `shift.ended` (with how it ended), `auth.backup_code_issued`, `auth.pin_reset`, `auth.pin_changed`, `device.revoked`, `auth.password_changed`, `auth.password_reset`, `auth.totp_enrolled`, `auth.totp_reset`, `auth.recovery_code_used`, `user.enabled`, `tenant.created`, `site.created`, `gate.created`. `settings.changed` carries the old and new value of every setting. Not built: `approval.recorded_by_guard`, `visit.cancelled`.
 
 **Admin screen**
 
@@ -183,8 +185,14 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 
 | Area | Method and path | Who | Purpose |
 | --- | --- | --- | --- |
-| Auth | `POST /auth/login` | guard, admin | user code + PIN + device ID, then an OTP step for guards; returns short-lived access token and refresh token |
-| Auth | `POST /auth/refresh`, `POST /auth/logout` | any | rotate or revoke the session |
+| Auth | `POST /auth/login` | guard | user code + PIN + device ID, then an OTP step; returns short-lived access token and refresh token |
+| Auth | `POST /auth/refresh`, `POST /auth/logout` | guard | rotate or revoke the session |
+| Admin sign-in | `POST /admin/auth/login` | admin | company code + login + password; returns a pending token and the `next` step: `set_password`, `set_up_totp` or `code` |
+| Admin sign-in | `POST /admin/auth/password` | admin | replace a temporary password |
+| Admin sign-in | `POST /admin/auth/totp/start`, `/confirm`, `/finish` | admin | a new authenticator secret; check its first code and show 10 recovery codes; turn it on and sign in |
+| Admin sign-in | `POST /admin/auth/verify` | admin | the authenticator's code or a recovery code; returns the tokens |
+| Admin sign-in | `POST /admin/auth/refresh`, `POST /admin/auth/logout` | admin | rotate or revoke the admin's session |
+| Admin | `GET /admin/me` | admin | name, client, session end and recovery codes left |
 | OTP | `POST /otp/send` | guard | send OTP to a mobile; rate limited. All three OTP calls take a `purpose`, `check_in` (default) or `check_out`; for check-out the visitor must be inside |
 | OTP | `POST /otp/verify` | guard | check code; returns a 15-minute `otp_token` bound to that mobile |
 | OTP | `POST /otp/override` | guard | reason code + note; returns an `otp_token` flagged as overridden |
@@ -289,7 +297,7 @@ The client is the data fiduciary and Craquant is its processor. The contract sho
 - HTTPS only, HSTS, strict CORS to the app's own origin, and security headers on the frontend.
 - Photos are uploaded through the API, stored in a private container, and read only through signed links that expire in minutes.
 - Secrets in Key Vault; database and blob storage encrypted at rest by Azure; backups encrypted.
-- Admin sign-in is a password plus an authenticator code. Guard sessions last 6 hours (one setting for all clients for now; per client later) and end at sign-out. An admin can revoke a guard’s device or issue a backup code.
+- Admin sign-in is a password plus an authenticator code every time, with 10 one-time recovery codes. An admin's session lasts 8 hours at most and ends after 30 minutes without use (decision 0013). Guard sessions last 6 hours (one setting for all clients for now; per client later) and end at sign-out. An admin can revoke a guard’s device or issue a backup code.
 
 **DPDP obligations and how the product meets them**
 
@@ -349,7 +357,20 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Visitor pass | "Checked in", name, photo, gate and time, then "Next visitor". With a host also the state of the approval, the host's note, the SMS status and "Send the link again" |
 | Waiting for host | The requests for visitors still inside, one state at a time, opening on those that wait. Each opens a screen with the host's answer |
 
-An English and हिन्दी switch is on every screen and is remembered on the device. While the app asks the server where the guard is up to, it shows a short loading screen with a retry button if that fails. Session handling is in decision 0008, and visitor entry in decision 0010.
+**Admin screens (slice 5a, under `/admin`)**
+
+| Screen | What it does |
+| --- | --- |
+| Admin sign-in | Company code, login and password |
+| Choose your password | Only with a temporary password: the new one twice |
+| Set up your authenticator | A QR code drawn in the browser, with the setup key and the link as text; then the app's first code |
+| Save your recovery codes | The 10 codes, shown once, with Copy and "I saved them" |
+| Enter your code | The app's 6-digit code, or a recovery code |
+| Admin | Name, client and sign-out. Warns when 3 or fewer recovery codes are left. The dashboard comes in slice 5b |
+
+The admin screens are in English only for now; their texts are in `src/i18n/admin.en.js`.
+
+An English and हिन्दी switch is on every guard and host screen and is remembered on the device. While the app asks the server where the guard is up to, it shows a short loading screen with a retry button if that fails. Session handling is in decision 0008, and visitor entry in decision 0010.
 
 ## Deployment and environments on Azure India
 
@@ -400,6 +421,12 @@ Phases run in order; frontend wiring for each screen happens alongside the backe
 - 4a, backend: built (decision 0012)
 - 4b, guard screens: built
 - 4c, the page a host opens from the SMS link (`/a/`): built
+
+**Admin slices**
+
+- 5a, admin sign-in, backend and screens: built (decision 0013)
+- 5b, dashboard, visitor register, CSV export, audit and reports
+- 5c, hosts, guards, devices and settings
 
 **Exit criteria**
 
