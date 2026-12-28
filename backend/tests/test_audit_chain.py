@@ -19,7 +19,7 @@ from app.services.audit import (
     compute_hash,
     verify_chain,
 )
-from tests.helpers import TenantRef
+from tests.helpers import TenantRef, tamper
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -47,15 +47,6 @@ def _verify(engine: Engine, tenant: TenantRef) -> int | None:
 def _count(engine: Engine, tenant: TenantRef) -> int:
     with tenant_session(tenant.tenant_id, engine=engine) as session:
         return int(session.execute(text("SELECT count(*) FROM audit_events")).scalar_one())
-
-
-def _tamper(owner_engine: Engine, tenant: TenantRef, sql: str, seq: int, **params: Any) -> None:
-    """What an attacker with the owner role could do: switch off the guard trigger and edit."""
-    trigger = "audit_events_no_update_delete"
-    with tenant_session(tenant.tenant_id, engine=owner_engine) as session:
-        session.execute(text(f"ALTER TABLE audit_events DISABLE TRIGGER {trigger}"))
-        session.execute(text(sql), {"seq": seq, "t": tenant.tenant_id, **params})
-        session.execute(text(f"ALTER TABLE audit_events ENABLE TRIGGER {trigger}"))
 
 
 # Known answer: fixed inputs must always give this canonical encoding and this hash.
@@ -141,7 +132,7 @@ def test_tamper_through_owner_is_detected(
         _append(app_engine, tenant_a)
     assert _verify(app_engine, tenant_a) is None
 
-    _tamper(owner_engine, tenant_a, sql, seq=5)
+    tamper(owner_engine, tenant_a.tenant_id, sql, seq=5)
 
     assert _verify(app_engine, tenant_a) == broken_at
 
@@ -171,9 +162,9 @@ def test_rehashed_row_breaks_the_next_link(
             payload=new_payload,
         ),
     )
-    _tamper(
+    tamper(
         owner_engine,
-        tenant_a,
+        tenant_a.tenant_id,
         'UPDATE audit_events SET payload = \'{"method": "force_out"}\', hash = :h '
         "WHERE tenant_id = :t AND seq = :seq",
         seq=3,

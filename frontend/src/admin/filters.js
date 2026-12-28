@@ -1,14 +1,19 @@
-// The register's filters. All but the search text are kept in the address, so that reload and Back
-// work. The search text can be a name or a mobile, so it is never put there.
+// The filters of the register, the reports and the audit trail. All but the search text are kept in
+// the address, so that reload and Back work. The search text can be a name or a mobile, so it is
+// never put there.
 import { addDays, daysIn, isDay } from './clock.js';
 
 export const STATUSES = ['inside', 'left', 'forced_out'];
 export const TYPES = ['visitor', 'vendor', 'contractor', 'delivery', 'interview', 'other'];
 export const APPROVALS = ['none', 'pending', 'approved', 'approved_from', 'rejected', 'expired'];
 
-// The same limits as the backend's (app/routes/admin_visits.py).
+// The answers a report counts: every request has one of these.
+export const ANSWERS = APPROVALS.filter((state) => state !== 'none');
+export const REASONS = ['sms_not_received', 'phone_off_or_no_signal', 'other'];
+
+// The same limits as the backend's (app/routes/admin_visits.py and days.py).
 export const REGISTER_DAYS = 366;
-export const EXPORT_DAYS = 92;
+export const EXPORT_DAYS = 92; // also of the reports and the audit trail
 const FIRST_VIEW_DAYS = 7;
 
 function firstView(clock) {
@@ -16,23 +21,39 @@ function firstView(clock) {
   return { from: addDays(to, 1 - FIRST_VIEW_DAYS), to };
 }
 
-/** What the address asks for. Values it cannot mean are left out. */
-export function readFilters(params, choices, clock) {
-  const oneOf = (name, values) => (values.includes(params.get(name)) ? params.get(name) : '');
-  const site = oneOf(
-    'site',
-    choices.sites.map(({ id }) => id),
-  );
-  const gates = choices.gates.filter((gate) => !site || gate.site_id === site);
+const pick = (params) => (name, values) =>
+  values.includes(params.get(name)) ? params.get(name) : '';
+
+const idsOf = (items) => items.map(({ id }) => id);
+
+function readDays(params, clock) {
   const days = { from: params.get('from'), to: params.get('to') };
+  return isDay(days.from) && isDay(days.to) ? days : firstView(clock);
+}
+
+/**
+ * The days, the site and some choices from the address: values is { name: what it can be }.
+ * Values it cannot mean are left out.
+ */
+export function readChoices(params, { choices, clock }, values) {
+  const oneOf = pick(params);
   return {
-    ...(isDay(days.from) && isDay(days.to) ? days : firstView(clock)),
+    ...readDays(params, clock),
+    site: oneOf('site', idsOf(choices.sites)),
+    ...Object.fromEntries(Object.entries(values).map(([name, list]) => [name, oneOf(name, list)])),
+  };
+}
+
+/** The register's filters from the address. */
+export function readFilters(params, choices, clock) {
+  const oneOf = pick(params);
+  const site = oneOf('site', idsOf(choices.sites));
+  const gates = choices.gates.filter((gate) => !site || gate.site_id === site);
+  return {
+    ...readDays(params, clock),
     allDays: params.get('days') === 'all',
     site,
-    gate: oneOf(
-      'gate',
-      gates.map(({ id }) => id),
-    ),
+    gate: oneOf('gate', idsOf(gates)),
     status: oneOf('status', STATUSES),
     type: oneOf('type', TYPES),
     host: params.get('host') ?? '',
@@ -73,6 +94,12 @@ export function listProblem({ from, to, allDays }) {
   if (allDays) return null;
   if (daysIn(from, to) < 1) return 'days_reversed';
   return daysIn(from, to) > REGISTER_DAYS ? 'days_too_many' : null;
+}
+
+/** The same for the reports and the audit trail. */
+export function reportProblem({ from, to }) {
+  if (daysIn(from, to) < 1) return 'days_reversed';
+  return daysIn(from, to) > EXPORT_DAYS ? 'report_days_too_many' : null;
 }
 
 export function exportProblem(filters) {

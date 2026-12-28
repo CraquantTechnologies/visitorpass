@@ -1,31 +1,21 @@
 """The admin's visitor register. The rules live in app.services.admin_visits."""
 
 import uuid
-from datetime import date
 from typing import Annotated, ClassVar, Self
 
 from fastapi import APIRouter, Depends, Response
-from pydantic import AfterValidator, BaseModel, Field, SecretStr, model_validator
+from pydantic import BaseModel, Field, model_validator
 
 from app.errors import unwrap
+from app.routes.days import REPORT_DAYS, Day, check_days
 from app.routes.deps import Admin, EngineDep, PhotoStoreDep, no_store
-from app.routes.fields import no_control_characters
+from app.routes.fields import Search, csv_response
 from app.routes.hosts import SearchIn as HostSearchIn
 from app.routes.paging import BodyCursor, decode_cursor, encode_cursor
 from app.routes.visits import VisitorType
 from app.services import admin_filters, admin_visits, hosts
 
 router = APIRouter(prefix="/admin", tags=["admin register"], dependencies=[Depends(no_store)])
-
-
-def _plain_text(value: SecretStr) -> SecretStr:
-    no_control_characters(value.get_secret_value())
-    return value
-
-
-Day = Annotated[date, Field(ge=date(2000, 1, 1), le=date(2100, 12, 31))]
-# SecretStr, because it can be a name or a mobile.
-Search = Annotated[SecretStr, Field(max_length=100), AfterValidator(_plain_text)]
 
 
 class FilterIn(BaseModel):
@@ -50,8 +40,8 @@ class FilterIn(BaseModel):
         if self.date_from is None or self.date_to is None:
             if self.date_from != self.date_to:
                 raise ValueError("send both days or none")
-        elif not 0 <= (self.date_to - self.date_from).days < self.max_days:
-            raise ValueError(f"the days must be in order and at most {self.max_days}")
+        else:
+            check_days(self.date_from, self.date_to, self.max_days)
         return self
 
     def wanted(self) -> admin_visits.RegisterFilter:
@@ -74,7 +64,7 @@ class VisitSearchIn(FilterIn):
 
 
 class VisitExportIn(FilterIn):
-    max_days: ClassVar[int] = 92
+    max_days: ClassVar[int] = REPORT_DAYS
 
     date_from: Day
     date_to: Day
@@ -114,14 +104,7 @@ def search_visits(body: VisitSearchIn, claims: Admin, engine: EngineDep) -> Regi
 
 @router.post("/visits/export", response_class=Response)
 def export_visits(body: VisitExportIn, claims: Admin, engine: EngineDep) -> Response:
-    file = unwrap(admin_visits.export_visits(engine, claims, body.wanted()))
-    # A ready-made Response does not get the header that no_store sets.
-    headers = {
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-        "Content-Disposition": f'attachment; filename="{file.name}"',
-    }
-    return Response(file.data, media_type="text/csv; charset=utf-8", headers=headers)
+    return csv_response(unwrap(admin_visits.export_visits(engine, claims, body.wanted())))
 
 
 @router.get("/visits/{visit_id}")

@@ -4,9 +4,11 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import Screen from '../../guard/Screen.jsx';
 import { useLanguage } from '../../i18n/context.js';
 import { useAdmin } from '../context.js';
+import ExportButton from '../ExportButton.jsx';
 import Filters from '../Filters.jsx';
 import { exportProblem, listProblem, toAddress, toBody } from '../filters.js';
-import ExportButton from './ExportButton.jsx';
+import { ListStatus, MoreButton, RefreshButton } from '../ListParts.jsx';
+import { useFiltered } from '../usePages.js';
 
 /** The visitor register, the newest visit first: cards on a phone, a table on a wide screen. */
 export default function Visits({ filters, register, typed, onTyped, openedId, onOpen }) {
@@ -14,26 +16,14 @@ export default function Visits({ filters, register, typed, onTyped, openedId, on
   const { clock } = useAdmin();
   const location = useLocation();
   const navigate = useNavigate();
-  const { busy, load } = register;
-
   const body = toBody(filters, typed.search);
-  const wanted = JSON.stringify(body);
-  const problem = listProblem(filters);
-  // A list or an error of other filters is not shown.
-  const list = !problem && register.list?.wanted === wanted ? register.list : null;
-  const failure = !problem && register.failure?.wanted === wanted ? register.failure : null;
-
-  const missing = !problem && !list && !failure;
-  useEffect(() => {
-    if (!missing) return undefined;
-    const timer = setTimeout(() => load(wanted), 0);
-    return () => clearTimeout(timer);
-  }, [missing, load, wanted]);
+  const shown = useFiltered(register, body, listProblem(filters));
+  const { list } = shown;
 
   // Back from a visit: the focus goes to its link instead of the title, and the browser scrolls
   // there. Only once, not each time the table is drawn again.
   const [returning] = useState(
-    () => list?.visits.some((visit) => visit.visit_id === openedId) ?? false,
+    () => list?.rows.some((visit) => visit.visit_id === openedId) ?? false,
   );
   const opened = useRef(null);
   useEffect(() => {
@@ -44,9 +34,9 @@ export default function Visits({ filters, register, typed, onTyped, openedId, on
     navigate({ pathname: location.pathname, search: toAddress(changed, clock) });
 
   function apply(changed, search, host) {
-    if (JSON.stringify(toBody(changed, search)) === wanted) {
+    if (shown.isSame(toBody(changed, search))) {
       // Nothing changed, so the admin wants to see what is new.
-      if (!problem) load(wanted);
+      shown.refresh();
       return;
     }
     onTyped({ search, host });
@@ -61,9 +51,8 @@ export default function Visits({ filters, register, typed, onTyped, openedId, on
     });
   }
 
-  const empty = list?.visits.length === 0;
   return (
-    <Screen title={t('admin.visits.title')} error={problem ?? failure?.code} focusTitle={!returning}>
+    <Screen title={t('admin.visits.title')} error={shown.error} focusTitle={!returning}>
       <Filters
         key={`${toAddress(filters, clock)} ${typed.search}`}
         filters={filters}
@@ -72,30 +61,27 @@ export default function Visits({ filters, register, typed, onTyped, openedId, on
         onClear={clear}
       />
       <div className="actions">
-        <button type="button" disabled={busy || !!problem} onClick={() => load(wanted)}>
-          {failure && !failure.more ? t('common.retry') : t('onSite.refresh')}
-        </button>
-        <ExportButton key={wanted} body={body} problem={exportProblem(filters)} />
+        <RefreshButton shown={shown} />
+        <ExportButton
+          key={shown.wanted}
+          path="/admin/visits/export"
+          name="visits"
+          hint={t('admin.export.hint')}
+          body={body}
+          problem={exportProblem(filters)}
+        />
       </div>
-      <p role="status">
-        {busy && t('common.wait')}
-        {!busy && list && t('onSite.updated', { time: clock.formatClock(list.updatedAt) })}
-        {!busy && empty && ` ${t('admin.visits.empty')}`}
-      </p>
-      {list && !empty && (
+      <ListStatus shown={shown} empty={t('admin.visits.empty')} />
+      {list?.rows.length > 0 && (
         <Table
-          visits={list.visits}
+          visits={list.rows}
           search={location.search}
           openedId={openedId}
           openedRef={opened}
           onOpen={onOpen}
         />
       )}
-      {list?.nextCursor && (
-        <button type="button" disabled={busy} onClick={() => load(wanted, list)}>
-          {failure?.more ? t('common.retry') : t('onSite.more')}
-        </button>
-      )}
+      <MoreButton shown={shown} />
     </Screen>
   );
 }

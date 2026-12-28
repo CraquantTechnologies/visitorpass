@@ -1,27 +1,12 @@
 import { useState } from 'react';
 
 import { useLanguage } from '../i18n/context.js';
+import Choice from './Choice.jsx';
 import { FIRST_DAY, LAST_DAY } from './clock.js';
 import { useAdmin } from './context.js';
 import Field from './Field.jsx';
 import { APPROVALS, STATUSES, TYPES } from './filters.js';
 import HostFilter from './HostFilter.jsx';
-
-function Choice({ label, value, onChange, any, options }) {
-  return (
-    <label className="field">
-      {label}
-      <select value={value} onChange={(event) => onChange(event.target.value)}>
-        <option value="">{any}</option>
-        {options.map(([id, name]) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 /**
  * Nothing is searched while the admin is still choosing: onApply(filters, search, host) comes with

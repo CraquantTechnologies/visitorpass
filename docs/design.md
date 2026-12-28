@@ -118,7 +118,7 @@ A wrong code sends the guard to Resend; only after two sends can he override, an
 
 - Offered after two sends, or 60 seconds after the first send, without a verified code; the server enforces it.
 - Reason codes: `sms_not_received`, `phone_off_or_no_signal`, `other`. A note is required; the photo is mandatory. The override exists only where the client requires OTP, and is allowed by default whenever OTP is required.
-- The visit stores `otp_override_reason`. The admin dashboard shows overrides per site per day, and the audit trail records `otp.override`.
+- The visit stores `otp_override_reason`. The admin dashboard shows today's overrides, for all sites or one, the overrides report shows up to 92 days with reason and note, and the audit trail records `otp.override`.
 - The mobile number is still required, because check-out is a lookup by mobile.
 
 **After verification**
@@ -172,13 +172,13 @@ The audit trail is a Phase 1 feature because it is what lets a client check ever
 | Visit | `visit.created`, `visit.checked_in`, `visit.checked_out`, `visit.force_out` |
 | Approval | `approval.link_sent`, `approval.link_resent`, `approval.approved_by_host`, `approval.approved_for_later`, `approval.rejected_by_host`, `approval.expired` |
 | Admin data | `host.created`, `host.updated`, `host.disabled`, `user.created`, `user.disabled`, `settings.changed` |
-| Data handling | `export.csv` (who, row count and days), `visit.viewed` (an admin opened a visit), `photo.viewed` (for an admin with `entry` or `exit`), `purge.run` (counts), `audit.verified` |
+| Data handling | `export.csv` (who, row count and days), `visit.viewed` (an admin opened a visit), `photo.viewed` (for an admin with `entry` or `exit`), `purge.run` (counts), `audit.verified` (result, events checked and the first broken event) |
 
 Added events: `shift.started`, `shift.ended` (with how it ended), `auth.backup_code_issued`, `auth.pin_reset`, `auth.pin_changed`, `device.revoked`, `auth.password_changed`, `auth.password_reset`, `auth.totp_enrolled`, `auth.totp_reset`, `auth.recovery_code_used`, `user.enabled`, `tenant.created`, `site.created`, `gate.created`. `settings.changed` carries the old and new value of every setting. Not built: `approval.recorded_by_guard`, `visit.cancelled`.
 
 **Admin screen**
 
-Filter by date range, actor, action and visit ID; open a visit to see its full timeline; export the filtered rows to CSV. Viewing photos and exporting are themselves audited.
+Filter by date range, site, action, what the event is about and actor; search by part of the name of the guard, admin or host who acted, or by a full ID such as a visit's or a gate's; open a visit to see its full timeline; export the filtered rows to CSV; verify the chain. Viewing photos, exporting and verifying are themselves audited; opening the audit screen, the dashboard or a report is not.
 
 ## API list
 
@@ -210,7 +210,8 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | Check-out | `POST /visits/{id}/check-out` | guard | close the visit, with the visitor's mobile, the `otp_token` where required, and a new photo after an override; needs an open shift |
 | Check-out | `POST /visits/{id}/force-out` | guard, admin | close with a reason code, and a note for `other`; no OTP. The admin's part comes with admin sign-in |
 | Host link | `POST /approval-link/view`, `POST /approval-link/decide` | host (no login) | view the request; approve, approve from a time, or reject with a note. The token is in the body, never in the URL; one decision per link |
-| Admin | `GET /admin/dashboard` | admin | counts and hourly chart |
+| Admin | `GET /admin/dashboard` | admin | today's six numbers and the check-ins of each hour, for all sites or one |
+| Admin | `GET /admin/reports/approvals`, `GET /admin/reports/overrides` | admin | counts by state or by reason code over at most 92 days, for all sites or one, with the rows behind them. Cursor pages |
 | Admin | `GET /admin/filters` | admin | the sites, gates and users for the filters, inactive ones too, and the offset of the admin's clock |
 | Admin | `POST /admin/hosts/search` | admin | all hosts of the client by name, inactive ones too, for the host filter. Cursor pages |
 | Admin | `POST /admin/visits/search` | admin | the register, newest first: filters and search in the body, because the search can be a name or a mobile and access logs print URLs. Only the last 4 digits of the mobile. Cursor pages |
@@ -218,7 +219,9 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | Admin | `GET /admin/visits/{id}/photo/entry`, `/exit` | admin | the photo itself, as JPEG (audited) |
 | Admin | `POST /admin/visits/export` | admin | the visits of the same filters as CSV, with full mobiles (audited). 422 `export_too_large` above 50,000 rows, 429 `export_busy` while two others run |
 | Admin | `/admin/hosts`, `/admin/users`, `/admin/settings` | admin | create, read, update, disable |
-| Admin | `GET /admin/audit`, `GET /admin/audit/export.csv`, `POST /admin/audit/verify` | admin | search, export, verify the chain |
+| Admin | `POST /admin/audit/search` | admin | the audit trail, newest first, over at most 92 days: filters and search in the body, because the search can be a name. Cursor pages |
+| Admin | `POST /admin/audit/export` | admin | the events of the same filters as CSV (audited). The same limits and refusals as the register's export |
+| Admin | `POST /admin/audit/verify` | admin | check the next 5,000 events of the chain, from the start or from a signed position (audited when the run ends or finds a break). 422 `audit_position_invalid` for a position older than 1 hour |
 | Ops | `GET /healthz`, `POST /webhooks/sms/{provider}` | system | health check and delivery receipts |
 
 **Changes after the architecture review**
@@ -230,7 +233,8 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 - `POST /visitors/lookup` returns the profiles for a mobile; `POST /visits` takes a profile ID or a new person. Without an ID, the same mobile and name reuses the profile.
 - Not built: `POST /visits/{id}/approve` (a guard's approval by phone or in person) and `POST /visits/{id}/cancel`.
 - The host decision accepts `approve_from` (a later time, at most 24 hours ahead) as well as approve and reject.
-- `GET /admin/reports/approvals` (per guard and per host, filterable by date and site) and `GET /admin/reports/overrides`; `GET /admin/devices` and `POST /admin/devices/{id}/revoke` list devices and revoke one for the whole tenant.
+- `GET /admin/reports/approvals` counts by state only, and `GET /admin/reports/overrides` by reason code, both filterable by date and site. Any further breakdown of the approvals is a wishlist item (decision 0015).
+- `GET /admin/devices` and `POST /admin/devices/{id}/revoke` list devices and revoke one for the whole tenant.
 - `POST /auth/change-pin` replaces a temporary PIN. See decision 0007 for guard sign-in.
 - OTP at check-out applies when the client policy requires it. Every status change is a conditional update.
 
@@ -362,7 +366,7 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Visitor pass | "Checked in", name, photo, gate and time, then "Next visitor". With a host also the state of the approval, the host's note, the SMS status and "Send the link again" |
 | Waiting for host | The requests for visitors still inside, one state at a time, opening on those that wait. Each opens a screen with the host's answer |
 
-**Admin screens (slices 5a and 5b-1, under `/admin`)**
+**Admin screens (slices 5a, 5b-1 and 5b-2, under `/admin`)**
 
 | Screen | What it does |
 | --- | --- |
@@ -371,11 +375,14 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Set up your authenticator | A QR code drawn in the browser, with the setup key and the link as text; then the app's first code |
 | Save your recovery codes | The 10 codes, shown once, with Copy and "I saved them" |
 | Enter your code | The app's 6-digit code, or a recovery code |
-| Frame | Around every screen after sign-in: name, client, menu, site filter and sign-out. Warns when 3 or fewer recovery codes are left. `/admin` leads to the visits until the dashboard comes in slice 5b-2 |
+| Frame | Around every screen after sign-in: name, client, menu, site filter and sign-out. Warns when 3 or fewer recovery codes are left. The site filter stays on the current screen |
+| Dashboard | The first screen, at `/admin`: visits today, inside now, check-outs today, forced out today, waiting for a host and without OTP today, then the check-ins of each hour as bars with their numbers. Visits, inside now, waiting for a host and without OTP link to the rows behind them. Check-outs and forced-outs have no link, because the register filters by check-in time. A Refresh button only |
 | Visits | The register, at first the last 7 days: cards on a phone, a table on a wide screen. Filters for days, site, gate, status, visitor type, host's answer and host; search by name, company, last 4 digits or full mobile. "Load more", Refresh and "Export CSV" |
 | Visit | Full mobile, entry, exit, overrides, the host's answer with every link sent, and the timeline. Photos load only on "Show entry photo" or "Show exit photo" |
+| Reports | Two tabs, host approvals and OTP overrides: days, totals by answer or by reason, and the rows with "Open visit". The overrides show the guard's note and whether there is a photo, but not the visitor's name |
+| Audit trail | The events in words, at first the last 7 days, with filters, search, "Load more", Refresh and "Export CSV". "Verify chain" shows how far it is and the first broken event, with Stop and Continue; it pauses after each request for as long as that took, to leave room for the gate |
 
-The filters stay in the address, so reload and Back work; the search text stays in memory only. Nothing refreshes by itself, because that would keep an unattended session open. Days and times follow `DISPLAY_UTC_OFFSET_MINUTES` (default 330, India), whatever the computer is set to; stored times stay UTC. A range covers at most 366 days, for an export 92; only a search by full mobile needs none. See decision 0014.
+The filters stay in the address, so reload and Back work; the search text stays in memory only. Nothing refreshes by itself, because that would keep an unattended session open. Days and times follow `DISPLAY_UTC_OFFSET_MINUTES` (default 330, India), whatever the computer is set to; stored times stay UTC. A range covers at most 366 days in the register, and 92 for an export, a report or the audit trail; only a search by full mobile needs none. See decisions 0014 and 0015.
 
 The admin screens are in English only for now; their texts are in `src/i18n/admin.en.js`.
 
@@ -435,7 +442,7 @@ Phases run in order; frontend wiring for each screen happens alongside the backe
 
 - 5a, admin sign-in, backend and screens: built (decision 0013)
 - 5b-1, visitor register, visit detail, photos and CSV export: built, and its performance measured with 300,000 visits (decision 0014)
-- 5b-2, dashboard, approval and override reports, audit screen and verification
+- 5b-2, dashboard, approval and override reports, audit screen and verification: built (decision 0015). The speed of the verification must be measured again on Azure
 - Force-out by an admin: a small step of its own, later
 - 5c, hosts, guards, devices and settings
 
