@@ -2,7 +2,7 @@
 
 import threading
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from typing import Any
 
 import pytest
@@ -275,6 +275,8 @@ def test_append_refuses_repeatable_read(app_engine: Engine, tenant_a: TenantRef)
         ({"attempt": -1}, "'attempt' must be a non-negative integer"),
         ({"attempt": True}, "'attempt' must be a non-negative integer"),
         ({"old_value": {"nested": 1}}, "'old_value' must be a code"),
+        ({"date_from": "2026-12-27"}, "'date_from' must be a date"),
+        ({"date_to": datetime(2026, 12, 27, tzinfo=UTC)}, "'date_to' must be a date"),
     ],
 )
 def test_disallowed_payload_is_rejected(
@@ -298,4 +300,8 @@ def test_allowed_payload_is_stored_normalised(app_engine: Engine, tenant_a: Tena
     with tenant_session(tenant_a.tenant_id, engine=app_engine) as session:
         stored = session.execute(text("SELECT payload FROM audit_events")).scalar_one()
     assert stored == {**payload, "visit_id": str(visit_id)}
+    _append(app_engine, tenant_a, payload={"date_from": date(2026, 12, 27), "photo": "entry"})
+    with tenant_session(tenant_a.tenant_id, engine=app_engine) as session:
+        stored = session.scalar(text("SELECT payload FROM audit_events ORDER BY seq DESC LIMIT 1"))
+    assert stored == {"date_from": "2026-12-27", "photo": "entry"}
     assert _verify(app_engine, tenant_a) is None

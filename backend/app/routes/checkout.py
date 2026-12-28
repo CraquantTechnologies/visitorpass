@@ -1,44 +1,20 @@
 """Check-out, force-out and the on-site list. The rules live in app.services.checkout."""
 
-import base64
 import json
 import uuid
-from datetime import datetime
 from typing import Annotated, Self
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import AfterValidator, BaseModel, model_validator
+from pydantic import BaseModel, model_validator
 
 from app.errors import unwrap
 from app.routes.deps import EngineDep, Guard, PhotoStoreDep, no_store
 from app.routes.fields import IdempotencyKey, LongText, Mobile, Token
+from app.routes.paging import Cursor, decode_cursor, encode_cursor
 from app.security import request_digest
 from app.services import checkout
 
 router = APIRouter(tags=["check-out"], dependencies=[Depends(no_store)])
-
-
-def _encode_cursor(start: tuple[datetime, uuid.UUID]) -> str:
-    return base64.urlsafe_b64encode(f"{start[0].isoformat()} {start[1]}".encode()).decode()
-
-
-def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
-    try:
-        moment, visit_id = base64.urlsafe_b64decode(cursor).decode().split(" ")
-        start = datetime.fromisoformat(moment), uuid.UUID(visit_id)
-    except ValueError:
-        raise ValueError("not a cursor") from None
-    if start[0].tzinfo is None:
-        raise ValueError("not a cursor")
-    return start
-
-
-def _is_cursor(cursor: str) -> str:
-    _decode_cursor(cursor)
-    return cursor
-
-
-Cursor = Annotated[str, Query(max_length=200), AfterValidator(_is_cursor)]
 
 
 class LookupIn(BaseModel):
@@ -105,10 +81,10 @@ def on_site(
     cursor: Cursor | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ) -> OnSiteOut:
-    start = _decode_cursor(cursor) if cursor is not None else None
-    page = unwrap(checkout.on_site(engine, claims, start=start, limit=limit))
-    next_cursor = _encode_cursor(page.next_from) if page.next_from else None
-    return OnSiteOut(visits=page.visits, next_cursor=next_cursor, total=page.total)
+    page = unwrap(checkout.on_site(engine, claims, start=decode_cursor(cursor), limit=limit))
+    return OnSiteOut(
+        visits=page.visits, next_cursor=encode_cursor(page.next_from), total=page.total
+    )
 
 
 @router.get("/visits/{visit_id}/photo", response_class=Response)

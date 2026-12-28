@@ -138,6 +138,20 @@ class Visit(_TenantRow, Base):
         _tenant_fk("visits_check_out_shift_fkey", "check_out_shift_id", "shifts"),
         Index("visits_check_in_at_idx", "tenant_id", text("check_in_at DESC")),
         Index(
+            "visits_site_check_in_idx",
+            "tenant_id",
+            "site_id",
+            text("check_in_at DESC"),
+            text("id DESC"),
+        ),
+        Index("visits_visitor_idx", "tenant_id", "visitor_id", text("check_in_at DESC")),
+        Index(
+            "visits_check_out_at_idx",
+            "tenant_id",
+            "check_out_at",
+            postgresql_where=text("status = 'checked_out'"),
+        ),
+        Index(
             "visits_on_site_idx",
             "tenant_id",
             "site_id",

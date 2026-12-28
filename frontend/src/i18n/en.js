@@ -306,6 +306,10 @@ export default {
   'error.visit_not_found': 'This visit was not found.',
   'error.visit_not_open': 'This visit is already closed.',
 
+  // Codes from the admin's register
+  'error.export_busy': 'Too many exports are running. Try again in a minute.',
+  'error.export_too_large': 'Too many visits for one file. Choose fewer days or more filters.',
+
   // Found by the app itself
   'error.current_pin_wrong': 'The current PIN is wrong.',
   'error.host_unavailable': 'No link can be sent to this host any more.',

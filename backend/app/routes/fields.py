@@ -14,7 +14,7 @@ def _six_digits(value: SecretStr) -> SecretStr:
     return value
 
 
-def _no_control_characters(value: str) -> str:
+def no_control_characters(value: str) -> str:
     # PostgreSQL refuses a NUL, and the rest have no place in a name or a note.
     if any(unicodedata.category(c) == "Cc" and c != "\n" for c in value):
         raise ValueError("must not hold control characters")
@@ -32,10 +32,10 @@ Mobile = Annotated[SecretStr, Field(min_length=1, max_length=32)]
 ShortText = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
-    AfterValidator(_no_control_characters),
+    AfterValidator(no_control_characters),
 ]
 LongText = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
-    AfterValidator(_no_control_characters),
+    AfterValidator(no_control_characters),
 ]

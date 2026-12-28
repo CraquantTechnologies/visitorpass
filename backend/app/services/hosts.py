@@ -6,9 +6,10 @@ The app role can only read hosts, so adding and changing them works only as the 
 import re
 import unicodedata
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from sqlalchemy import Engine, func, or_, select, tuple_, update
+from sqlalchemy import Engine, Select, func, or_, select, tuple_, update
 from sqlalchemy.orm import Session
 
 from app.db import tenant_session
@@ -37,6 +38,19 @@ class HostInfo:
 @dataclass(frozen=True)
 class HostPage:
     hosts: list[HostInfo]
+    next_cursor: uuid.UUID | None
+
+
+@dataclass(frozen=True)
+class AdminHostInfo(HostInfo):
+    """What the admin's host filter shows."""
+
+    active: bool
+
+
+@dataclass(frozen=True)
+class AdminHostPage:
+    hosts: list[AdminHostInfo]
     next_cursor: uuid.UUID | None
 
 
@@ -222,16 +236,42 @@ def list_hosts(
         user = find_guard(session, claims.user_id)
         if user is None:
             return SESSION_ENDED
-        by_name = func.lower(Host.name)
         query = select(Host).where(
             Host.active, or_(Host.site_id.is_(None), Host.site_id == user.site_id)
         )
-        if search:
-            query = query.where(Host.name.icontains(search, autoescape=True))
-        if cursor is not None:
-            # The last host of the previous page.
-            last = select(by_name).where(Host.id == cursor).scalar_subquery()
-            query = query.where(tuple_(by_name, Host.id) > tuple_(last, cursor))
-        found = session.scalars(query.order_by(by_name, Host.id).limit(limit + 1)).all()
-        hosts = [HostInfo(h.id, h.name, h.department) for h in found[:limit]]
-        return HostPage(hosts, hosts[-1].id if len(found) > limit else None)
+        found, next_cursor = _by_name(session, query, search, cursor, limit)
+        return HostPage([HostInfo(h.id, h.name, h.department) for h in found], next_cursor)
+
+
+def _by_name(
+    session: Session,
+    query: Select[Host],
+    search: str | None,
+    cursor: uuid.UUID | None,
+    limit: int,
+) -> tuple[Sequence[Host], uuid.UUID | None]:
+    """One page of a host query, and the cursor of the next one."""
+    by_name = func.lower(Host.name)
+    if search:
+        query = query.where(Host.name.icontains(search, autoescape=True))
+    if cursor is not None:
+        # The last host of the previous page.
+        last = select(by_name).where(Host.id == cursor).scalar_subquery()
+        query = query.where(tuple_(by_name, Host.id) > tuple_(last, cursor))
+    found = session.scalars(query.order_by(by_name, Host.id).limit(limit + 1)).all()
+    return found[:limit], found[limit - 1].id if len(found) > limit else None
+
+
+def search_all_hosts(
+    engine: Engine,
+    tenant_id: uuid.UUID,
+    *,
+    search: str | None,
+    cursor: uuid.UUID | None,
+    limit: int,
+) -> AdminHostPage:
+    """Every host of the client, by name, also those no longer active: old visits name them."""
+    with tenant_session(tenant_id, engine=engine) as session:
+        found, next_cursor = _by_name(session, select(Host), search, cursor, limit)
+        hosts = [AdminHostInfo(h.id, h.name, h.department, h.active) for h in found]
+        return AdminHostPage(hosts, next_cursor)

@@ -118,6 +118,9 @@ class Settings(BaseModel):
     # A flood of links to one person, whoever sends them.
     approval_links_per_host_per_hour: PositiveInt = 30
 
+    # The admin's days, screens and CSV times (docs/decisions/0014). 330 is India, UTC+5:30.
+    display_utc_offset_minutes: int = Field(default=330, ge=-720, le=840)
+
     @model_validator(mode="after")
     def _check_secrets_and_backends(self) -> Self:
         secrets = [

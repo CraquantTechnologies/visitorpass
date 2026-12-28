@@ -11,6 +11,7 @@ from app.settings import Settings
 from tests.admin import PASSWORD, Admin
 from tests.entry import JPEG, NOTE, Entry
 from tests.helpers import World, wrong
+from tests.register import Register
 from tests.test_admin_isolation import TABLES as ADMIN_TABLES
 from tests.test_auth_isolation import TABLES
 from tests.test_visit_isolation import TABLES as VISIT_TABLES
@@ -107,6 +108,33 @@ def test_visitor_entry_logs_nothing_personal(
         assert token not in stored
     for code in codes:
         assert f",{code}," not in stored
+
+
+def test_the_register_logs_and_audits_nothing_personal(
+    entry: Entry, caplog: pytest.LogCaptureFixture, capfd: pytest.CaptureFixture[str]
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    world = entry.world
+    visit_id = entry.visit().json()["id"]
+    register = Register.begin(world)
+    national = entry.mobile.removeprefix("+91")
+    for search in ("Meera", national[-4:], entry.mobile, national):
+        assert register.ids(search=search) == [visit_id]
+        assert len(register.table(search=search)) == 1
+    register.detail(visit_id)
+    assert register.photo(visit_id).status_code == 200
+    # Refused searches must not echo what was typed.
+    replies = [
+        register.search(search=national + "\x00").text,
+        register.search(search=national * 11).text,
+        register.search(search=national[:-1], date_from=None, date_to=None).text,
+        register.export(search=national, date_from=None).text,
+    ]
+    printed = capfd.readouterr()
+    audited = world.rows("SELECT string_agg(t::text, ' ') AS s FROM audit_events t")[0].s
+    for place in (caplog.text, printed.out, printed.err, audited, *replies):
+        for secret in (national[:-1], "Meera", "Nair Tools", "Quarterly service"):
+            assert secret not in place
 
 
 def test_admin_sign_in_leaves_no_secret(world: World, caplog: pytest.LogCaptureFixture) -> None:

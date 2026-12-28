@@ -101,6 +101,20 @@ after 30 minutes without use, after 8 hours, or when the tab is closed. Keep `AD
 changes, every admin needs `vp reset-admin-totp`. The reasons are in
 `docs/decisions/0013-admin-sign-in.md`.
 
+## Admin visitor register
+
+After pulling this slice, run `make migrate` once: it applies migration 0007, which adds indexes only.
+
+After signing in, an admin sees the visits of the last 7 days, with filters, a search by name, company
+or mobile, and a CSV export of at most 92 days and 50,000 rows. Opening a visit shows the full mobile.
+Opening a visit, looking at a photo and exporting are written to the audit trail.
+
+`DISPLAY_UTC_OFFSET_MINUTES` in `.env` is optional: the minutes ahead of UTC for the days and times on
+the admin screens and in the CSV (default 330, India). Stored times stay in UTC.
+
+The endpoints are under `/api/v1/admin` (see the API docs). The reasons are in
+`docs/decisions/0014-admin-visitor-register.md`.
+
 ## SMS and host approval
 
 After pulling the host approval slice, run `make migrate` once: it applies migration 0005.

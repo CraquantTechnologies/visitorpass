@@ -351,3 +351,194 @@ ol.card {
   max-width: 16rem;
   margin: 0.75rem auto;
 }
+
+/* The signed-in admin area: a phone first, and wider than the guard's screens on a computer. */
+#root:has(.admin) {
+  max-width: 90rem;
+}
+
+.admin-bar {
+  padding-bottom: 0.75rem;
+  border-bottom: 2px solid var(--line);
+}
+
+.admin-bar .who {
+  font-weight: 600;
+}
+
+.admin nav a,
+.admin main a {
+  display: inline-block;
+  padding: 0.5rem 0;
+  font-weight: 600;
+  color: var(--brand);
+}
+
+.admin nav a.active {
+  text-decoration-thickness: 4px;
+}
+
+.admin h2 {
+  margin: 1.25rem 0 0;
+  font-size: 1.25rem;
+}
+
+.admin h3 {
+  margin: 0.75rem 0 0;
+  font-size: 1rem;
+}
+
+.admin td,
+.admin th,
+.admin li {
+  overflow-wrap: anywhere;
+}
+
+.folded {
+  display: none;
+}
+
+.folded.open {
+  display: block;
+}
+
+/* On a phone every visit is a card, with the label in front of each value. */
+.register,
+.register tbody,
+.register tr,
+.register th,
+.register td {
+  display: block;
+  text-align: left;
+}
+
+.register thead {
+  display: none;
+}
+
+.register tr {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 2px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.register th small,
+.register td small {
+  display: block;
+  font-weight: 400;
+}
+
+.register td::before {
+  content: attr(data-label) ': ';
+  color: #374151;
+}
+
+.register td:empty {
+  display: none;
+}
+
+.status {
+  font-weight: 600;
+}
+
+.status.inside {
+  color: #166534;
+}
+
+.status.forced_out {
+  color: #92400e;
+}
+
+.timeline {
+  padding-left: 1.5rem;
+}
+
+.timeline li {
+  margin-top: 0.5rem;
+}
+
+.timeline small {
+  display: block;
+}
+
+@media (min-width: 60rem) {
+  .admin button,
+  .admin input,
+  .admin select {
+    min-height: 2.75rem;
+  }
+
+  .admin button {
+    width: auto;
+  }
+
+  .admin .people button {
+    width: 100%;
+  }
+
+  .admin-bar {
+    display: flex;
+    align-items: end;
+    gap: 1.5rem;
+  }
+
+  .admin-bar .who {
+    margin-right: auto;
+  }
+
+  .admin .actions {
+    display: flex;
+    align-items: start;
+    gap: 0.75rem;
+  }
+
+  .filters .fold {
+    display: none;
+  }
+
+  .filters .folded {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+    gap: 0 1rem;
+    align-items: start;
+  }
+
+  .register {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+  }
+
+  .register thead {
+    display: table-header-group;
+  }
+
+  .register tbody {
+    display: table-row-group;
+  }
+
+  .register tr {
+    display: table-row;
+  }
+
+  .register th,
+  .register td,
+  .register td:empty {
+    display: table-cell;
+    padding: 0.5rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+  }
+
+  .register td::before {
+    content: none;
+  }
+
+  .visit {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 2rem;
+  }
+}

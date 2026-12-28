@@ -87,7 +87,8 @@ Also stored: `shifts` (guard, gate, start, end, how it ended), `guard_devices` (
 
 **Indexes**
 
-- (`tenant_id`, `check_in_at` descending) for the register
+- (`tenant_id`, `check_in_at` descending) for the register; with `site_id` for its site filter, and with `visitor_id` for a search by full mobile
+- (`tenant_id`, `check_out_at`) for closed visits; `audit_events` by time and by the record they touch
 - a partial index on `status = 'checked_in'` for the on-site list
 - a unique partial index on (`tenant_id`, `site_id`, `visitor_id`) where `status = 'checked_in'`: one open visit per visitor and site (decision 0011)
 - (`tenant_id`, `mobile`) on `visitors` for check-out lookup
@@ -95,7 +96,7 @@ Also stored: `shifts` (guard, gate, start, end, how it ended), `guard_devices` (
 **Privacy choices**
 
 - Mobile is stored as given because check-out lookup and SMS need it; the API never returns it to a guard.
-- Full ID numbers are never stored. Photos are stored privately in blob storage and served through short-lived signed links.
+- Full ID numbers are never stored. Photos are stored privately and served through the API, which audits every view (decision 0014).
 - A nightly job deletes visits, photos and visitor rows older than the tenant's retention period, and logs the purge in the audit trail.
 
 ## Visit lifecycle, OTP and guard override
@@ -153,7 +154,7 @@ The audit trail is a Phase 1 feature because it is what lets a client check ever
 
 **Design**
 
-- One row per event in `audit_events`: time, tenant, a per-tenant sequence number, site, actor type and ID (empty for a system actor), action, the record it touches, the previous hash and its own hash, and a JSON `payload` field of ids and codes only; for a settings change it holds the setting name and its old and new value. Device and IP are not stored.
+- One row per event in `audit_events`: time, tenant, a per-tenant sequence number, site, actor type and ID (empty for a system actor), action, the record it touches, the previous hash and its own hash, and a JSON `payload` field of ids and codes only; for a settings change it holds the setting name and its old and new value, and for an export the row count and the days it covers. Device and IP are not stored.
 - Actor types are `guard`, `admin`, `host_link` (a host acting from an SMS link) and `system`.
 - The application's database role has INSERT and SELECT only on this table, and a trigger rejects UPDATE and DELETE. Only the retention job, running as a separate role, may delete rows past their retention date.
 - Each row stores `prev_hash` and `hash` (SHA-256 over the previous hash and the row's canonical content), chained per tenant. A nightly job and an admin "verify" button recompute the chain and report the first broken row.
@@ -171,7 +172,7 @@ The audit trail is a Phase 1 feature because it is what lets a client check ever
 | Visit | `visit.created`, `visit.checked_in`, `visit.checked_out`, `visit.force_out` |
 | Approval | `approval.link_sent`, `approval.link_resent`, `approval.approved_by_host`, `approval.approved_for_later`, `approval.rejected_by_host`, `approval.expired` |
 | Admin data | `host.created`, `host.updated`, `host.disabled`, `user.created`, `user.disabled`, `settings.changed` |
-| Data handling | `export.csv` (who and row count), `photo.viewed`, `purge.run` (counts), `audit.verified` |
+| Data handling | `export.csv` (who, row count and days), `visit.viewed` (an admin opened a visit), `photo.viewed` (for an admin with `entry` or `exit`), `purge.run` (counts), `audit.verified` |
 
 Added events: `shift.started`, `shift.ended` (with how it ended), `auth.backup_code_issued`, `auth.pin_reset`, `auth.pin_changed`, `device.revoked`, `auth.password_changed`, `auth.password_reset`, `auth.totp_enrolled`, `auth.totp_reset`, `auth.recovery_code_used`, `user.enabled`, `tenant.created`, `site.created`, `gate.created`. `settings.changed` carries the old and new value of every setting. Not built: `approval.recorded_by_guard`, `visit.cancelled`.
 
@@ -210,8 +211,12 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | Check-out | `POST /visits/{id}/force-out` | guard, admin | close with a reason code, and a note for `other`; no OTP. The admin's part comes with admin sign-in |
 | Host link | `POST /approval-link/view`, `POST /approval-link/decide` | host (no login) | view the request; approve, approve from a time, or reject with a note. The token is in the body, never in the URL; one decision per link |
 | Admin | `GET /admin/dashboard` | admin | counts and hourly chart |
-| Admin | `GET /admin/visits`, `GET /admin/visits/export.csv`, `GET /admin/visits/{id}` | admin | register, filters, export, detail with timeline |
-| Admin | `GET /admin/visits/{id}/photo` | admin | short-lived signed photo link (audited) |
+| Admin | `GET /admin/filters` | admin | the sites, gates and users for the filters, inactive ones too, and the offset of the admin's clock |
+| Admin | `POST /admin/hosts/search` | admin | all hosts of the client by name, inactive ones too, for the host filter. Cursor pages |
+| Admin | `POST /admin/visits/search` | admin | the register, newest first: filters and search in the body, because the search can be a name or a mobile and access logs print URLs. Only the last 4 digits of the mobile. Cursor pages |
+| Admin | `GET /admin/visits/{id}` | admin | one visit with the full mobile, approval, overrides and timeline (audited) |
+| Admin | `GET /admin/visits/{id}/photo/entry`, `/exit` | admin | the photo itself, as JPEG (audited) |
+| Admin | `POST /admin/visits/export` | admin | the visits of the same filters as CSV, with full mobiles (audited). 422 `export_too_large` above 50,000 rows, 429 `export_busy` while two others run |
 | Admin | `/admin/hosts`, `/admin/users`, `/admin/settings` | admin | create, read, update, disable |
 | Admin | `GET /admin/audit`, `GET /admin/audit/export.csv`, `POST /admin/audit/verify` | admin | search, export, verify the chain |
 | Ops | `GET /healthz`, `POST /webhooks/sms/{provider}` | system | health check and delivery receipts |
@@ -295,7 +300,7 @@ The client is the data fiduciary and Craquant is its processor. The contract sho
 - Short-lived access tokens with refresh rotation; a guard can be disabled by an admin and the session ends at the next refresh.
 - Input validation on every endpoint (Pydantic), parameterised queries only, and rate limits on OTP, login and host-link endpoints.
 - HTTPS only, HSTS, strict CORS to the app's own origin, and security headers on the frontend.
-- Photos are uploaded through the API, stored in a private container, and read only through signed links that expire in minutes.
+- Photos are uploaded through the API, stored in a private container, and read only through the API, which checks the role and audits every view (decision 0014).
 - Secrets in Key Vault; database and blob storage encrypted at rest by Azure; backups encrypted.
 - Admin sign-in is a password plus an authenticator code every time, with 10 one-time recovery codes. An admin's session lasts 8 hours at most and ends after 30 minutes without use (decision 0013). Guard sessions last 6 hours (one setting for all clients for now; per client later) and end at sign-out. An admin can revoke a guard’s device or issue a backup code.
 
@@ -357,7 +362,7 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Visitor pass | "Checked in", name, photo, gate and time, then "Next visitor". With a host also the state of the approval, the host's note, the SMS status and "Send the link again" |
 | Waiting for host | The requests for visitors still inside, one state at a time, opening on those that wait. Each opens a screen with the host's answer |
 
-**Admin screens (slice 5a, under `/admin`)**
+**Admin screens (slices 5a and 5b-1, under `/admin`)**
 
 | Screen | What it does |
 | --- | --- |
@@ -366,7 +371,11 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Set up your authenticator | A QR code drawn in the browser, with the setup key and the link as text; then the app's first code |
 | Save your recovery codes | The 10 codes, shown once, with Copy and "I saved them" |
 | Enter your code | The app's 6-digit code, or a recovery code |
-| Admin | Name, client and sign-out. Warns when 3 or fewer recovery codes are left. The dashboard comes in slice 5b |
+| Frame | Around every screen after sign-in: name, client, menu, site filter and sign-out. Warns when 3 or fewer recovery codes are left. `/admin` leads to the visits until the dashboard comes in slice 5b-2 |
+| Visits | The register, at first the last 7 days: cards on a phone, a table on a wide screen. Filters for days, site, gate, status, visitor type, host's answer and host; search by name, company, last 4 digits or full mobile. "Load more", Refresh and "Export CSV" |
+| Visit | Full mobile, entry, exit, overrides, the host's answer with every link sent, and the timeline. Photos load only on "Show entry photo" or "Show exit photo" |
+
+The filters stay in the address, so reload and Back work; the search text stays in memory only. Nothing refreshes by itself, because that would keep an unattended session open. Days and times follow `DISPLAY_UTC_OFFSET_MINUTES` (default 330, India), whatever the computer is set to; stored times stay UTC. A range covers at most 366 days, for an export 92; only a search by full mobile needs none. See decision 0014.
 
 The admin screens are in English only for now; their texts are in `src/i18n/admin.en.js`.
 
@@ -425,7 +434,9 @@ Phases run in order; frontend wiring for each screen happens alongside the backe
 **Admin slices**
 
 - 5a, admin sign-in, backend and screens: built (decision 0013)
-- 5b, dashboard, visitor register, CSV export, audit and reports
+- 5b-1, visitor register, visit detail, photos and CSV export: built, and its performance measured with 300,000 visits (decision 0014)
+- 5b-2, dashboard, approval and override reports, audit screen and verification
+- Force-out by an admin: a small step of its own, later
 - 5c, hosts, guards, devices and settings
 
 **Exit criteria**

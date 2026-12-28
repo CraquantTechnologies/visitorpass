@@ -8,9 +8,9 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from pydantic import AwareDatetime, BaseModel, Field, SecretStr, model_validator
 
 from app.errors import unwrap
-from app.routes.checkout import Cursor, _decode_cursor, _encode_cursor
 from app.routes.deps import EngineDep, Guard, SmsDep, deliver_link, no_store
 from app.routes.fields import IdempotencyKey, LongText
+from app.routes.paging import Cursor, decode_cursor, encode_cursor
 from app.security import request_digest
 from app.services import approvals
 
@@ -56,10 +56,9 @@ def list_approvals(
     cursor: Cursor | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 100,
 ) -> ApprovalsOut:
-    start = _decode_cursor(cursor) if cursor is not None else None
+    start = decode_cursor(cursor)
     page = unwrap(approvals.list_approvals(engine, claims, state=state, start=start, limit=limit))
-    next_cursor = _encode_cursor(page.next_from) if page.next_from else None
-    return ApprovalsOut(approvals=page.approvals, next_cursor=next_cursor)
+    return ApprovalsOut(approvals=page.approvals, next_cursor=encode_cursor(page.next_from))
 
 
 @router.get("/visits/{visit_id}/approval")

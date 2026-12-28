@@ -1,16 +1,13 @@
-import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen } from '@testing-library/react';
 import qrcode from 'qrcode-generator';
-import { StrictMode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import App from '../App.jsx';
 import { hasStoredSession } from '../api/session.js';
 import admin from '../i18n/admin.en.js';
-import { LanguageProvider } from '../i18n/LanguageProvider.jsx';
+import { atHome, openAdmin } from '../test/admin.jsx';
 import { button, heading } from '../test/app.jsx';
 import { ADMIN, ADMIN_REFRESH_KEY } from '../test/fakeAdminApi.js';
+import { adminVisit } from '../test/fakeAdminData.js';
 import { installFakeApi, networkFailure, problem, REFRESH_KEY } from '../test/fakeApi.js';
 import { alertText, noButton } from '../test/guard.jsx';
 
@@ -18,20 +15,6 @@ let api;
 beforeEach(() => {
   api = installFakeApi();
 });
-
-function openAdmin(path = '/admin') {
-  const user = userEvent.setup();
-  const view = render(
-    <StrictMode>
-      <LanguageProvider>
-        <MemoryRouter initialEntries={[path]}>
-          <App />
-        </MemoryRouter>
-      </LanguageProvider>
-    </StrictMode>,
-  );
-  return { user, ...view };
-}
 
 async function enterPassword(user, password = ADMIN.password) {
   await heading('Admin sign-in');
@@ -89,16 +72,14 @@ function expectedSquares(text) {
   );
 }
 
-const atHome = () => screen.findByText('Asha Rao, Acme Forgings');
-
 describe('signing in', () => {
-  it('takes the password, then the code, and shows the home screen', async () => {
+  it('takes the password, then the code, and shows the register', async () => {
     const { user } = openAdmin();
     await enterPassword(user);
     await heading('Enter your code');
     await enterCode(user);
     await atHome();
-    expect(screen.getByText(/The dashboard comes in the next version/)).toBeVisible();
+    await heading('Visits');
     expect(screen.queryByText(/Recovery codes left/)).toBeNull();
     expect(api.bodies('/admin/auth/login')).toEqual([
       { tenant_code: 'acme', user_code: 'boss', password: ADMIN.password },
@@ -273,6 +254,17 @@ describe('the session', () => {
     await atHome();
     expect(api.count('/admin/auth/refresh')).toBe(1);
     expect(sessionStorage.getItem(ADMIN_REFRESH_KEY)).toBe(api.admin.session.refresh);
+  });
+
+  it('lands on the address that was opened, and sign-out leaves it', async () => {
+    api.admin.visits = [adminVisit('visit-1')];
+    const { user, address } = openAdmin('/admin/visits/visit-1');
+    await enterPassword(user);
+    await enterCode(user);
+    await heading('Meera Nair');
+    await user.click(button('Sign out'));
+    await heading('Admin sign-in');
+    expect(address()).toBe('/admin');
   });
 
   it('when it is over, shows the sign-in with a message', async () => {

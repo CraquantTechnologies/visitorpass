@@ -307,6 +307,10 @@ export default {
   'error.visit_not_found': 'यह विज़िट नहीं मिली।',
   'error.visit_not_open': 'यह विज़िट पहले ही बंद हो चुकी है।',
 
+  // Codes from the admin's register
+  'error.export_busy': 'अभी बहुत सारे एक्सपोर्ट चल रहे हैं। एक मिनट बाद फिर से कोशिश करें।',
+  'error.export_too_large': 'एक फ़ाइल के लिए विज़िट बहुत ज़्यादा हैं। कम दिन या ज़्यादा फ़िल्टर चुनें।',
+
   // Found by the app itself
   'error.current_pin_wrong': 'अभी का PIN ग़लत है।',
   'error.host_unavailable': 'इस होस्ट को अब लिंक नहीं भेजा जा सकता।',
