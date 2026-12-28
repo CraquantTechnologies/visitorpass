@@ -63,6 +63,27 @@ def matches_mobile(value: str, stored: str) -> bool:
     return national == (_indian_national(typed) if code == INDIA else typed)
 
 
+def possible_numbers(value: str, allowed_codes: Sequence[str]) -> set[str]:
+    """The stored numbers a typed one can be, for a search. Empty if it is no full number.
+
+    With a + the country code need not be allowed now: old visits keep their numbers.
+    """
+    try:
+        typed = _clean(value)
+    except MobileError:
+        return set()
+    if typed.startswith("+"):
+        parts = _STORED.fullmatch(typed)
+        allowed_codes = [parts[1]] if parts else []
+    found = set()
+    for code in allowed_codes:
+        try:
+            found.add(normalise_mobile(typed, [code]))
+        except MobileError:
+            continue
+    return found
+
+
 def normalise_mobile(value: str, allowed_codes: Sequence[str]) -> str:
     """Return the number as E.164, for example +919876543210, or raise MobileError.
 

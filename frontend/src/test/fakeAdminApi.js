@@ -1,3 +1,5 @@
+import { fakeRegister } from './fakeAdminData.js';
+
 export const ADMIN = {
   tenant: 'acme',
   login: 'boss',
@@ -37,7 +39,7 @@ export function fakeAdminApi({ newToken, json, problem }) {
         return steps[path](body);
       }
       if (!token || token !== admin.session?.access) return problem(401, 'not_authenticated');
-      return signedIn[path]();
+      return signedIn[path]?.() ?? register(path, body);
     },
   };
 
@@ -125,6 +127,8 @@ export function fakeAdminApi({ newToken, json, problem }) {
       return new Response(null, { status: 204 });
     },
   };
+
+  const register = fakeRegister(admin, { json, problem });
 
   return admin;
 }

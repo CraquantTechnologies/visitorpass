@@ -7,6 +7,7 @@ from app.errors import install_error_handlers
 from app.routes import (
     admin,
     admin_auth,
+    admin_visits,
     approvals,
     auth,
     checkout,
@@ -45,6 +46,7 @@ for module in (
     checkout,
     admin_auth,
     admin,
+    admin_visits,
 ):
     app.include_router(module.router, prefix=API_PREFIX)
 app.include_router(approvals.host_router, prefix=API_PREFIX)

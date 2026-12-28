@@ -27,7 +27,7 @@ import json
 import re
 import uuid
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any, Literal
 
 from sqlalchemy import func, insert, select, text
@@ -47,7 +47,7 @@ _NAME_RE = re.compile(r"[a-z][a-z0-9_.]{0,63}")
 _CODE_RE = re.compile(r"[a-z0-9_.]{1,64}")
 _MAX_COUNT = 2**53
 
-PayloadKind = Literal["id", "code", "setting_value", "count"]
+PayloadKind = Literal["id", "code", "setting_value", "count", "date"]
 
 # Audit rows outlive visit data (up to 3 years against 180 days), so the payload holds only
 # ids and codes, never personal data. A new key is added by a pull request with a one-line
@@ -76,6 +76,8 @@ ALLOWED_PAYLOAD_KEYS: dict[str, PayloadKind] = {
     "result": "code",
     # which field of a host changed; the name, mobile and email themselves are never stored
     "field": "code",
+    # which photo of a visit was looked at: entry or exit
+    "photo": "code",
     # old and new value of a setting: a boolean, an integer or a code
     "old_value": "setting_value",
     "new_value": "setting_value",
@@ -85,6 +87,9 @@ ALLOWED_PAYLOAD_KEYS: dict[str, PayloadKind] = {
     "photos_purged": "count",
     "visitors_purged": "count",
     "rows_exported": "count",
+    # the days an export covers, because they show what left the system
+    "date_from": "date",
+    "date_to": "date",
 }
 
 PayloadValue = str | int | bool
@@ -131,6 +136,11 @@ def _validate_value(key: str, kind: PayloadKind, value: Any) -> PayloadValue:
             except ValueError:
                 pass
         raise AuditPayloadError(f"audit payload key {key!r} must be a UUID")
+    if kind == "date":
+        # A datetime is a date too, but says more than the day.
+        if isinstance(value, date) and not isinstance(value, datetime):
+            return value.isoformat()
+        raise AuditPayloadError(f"audit payload key {key!r} must be a date")
     if kind == "count":
         if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= _MAX_COUNT:
             return value

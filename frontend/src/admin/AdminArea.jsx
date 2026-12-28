@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { adminSession } from '../api/adminSession.js';
 import { AdminLanguageProvider } from '../i18n/LanguageProvider.jsx';
 import EnterCode from './EnterCode.jsx';
-import Home from './Home.jsx';
+import Frame from './Frame.jsx';
 import NewPassword from './NewPassword.jsx';
 import RecoveryCodes from './RecoveryCodes.jsx';
 import SetUpAuthenticator from './SetUpAuthenticator.jsx';
@@ -64,7 +64,7 @@ export default function AdminArea() {
           />
         );
       case 'home':
-        return <Home onSignedOut={signInAgain} />;
+        return <Frame onSignedOut={signInAgain} />;
       default:
         return <SignIn notice={screen.notice} onNext={goOn} />;
     }

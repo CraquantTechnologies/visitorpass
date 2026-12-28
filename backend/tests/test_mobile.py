@@ -12,6 +12,7 @@ from app.mobile import (
     last_digits,
     matches_mobile,
     normalise_mobile,
+    possible_numbers,
 )
 
 INDIA = DEFAULT_COUNTRY_CODES
@@ -116,3 +117,26 @@ def test_nothing_else_hardcodes_the_indian_code() -> None:
             # Examples in help and comments show a list of codes, never a single default.
             source = source.replace("+91,+971", "").replace('("+91", "+971")', "")
             assert "+91" not in source and r"\+91" not in source, path
+
+
+@pytest.mark.parametrize(
+    ("typed", "expected"),
+    [
+        ("98765 43210", {"+919876543210"}),
+        ("919876543210", {"+919876543210"}),
+        ("+919876543210", {"+919876543210"}),
+        # The code need not be allowed now, but the number must be a full one.
+        ("+971501234567", {"+971501234567"}),
+        ("+91987654321", set()),
+        ("987654321", set()),
+        ("+", set()),
+        ("Meera", set()),
+        ("", set()),
+    ],
+)
+def test_possible_numbers(typed: str, expected: set[str]) -> None:
+    assert possible_numbers(typed, ["+91"]) == expected
+
+
+def test_possible_numbers_of_two_countries() -> None:
+    assert possible_numbers("9876543210", ["+91", "+1"]) == {"+919876543210", "+19876543210"}

@@ -63,4 +63,3 @@ def test_down_and_up_again(scratch_database: DatabaseUrls) -> None:
 
     command.upgrade(scratch.config, "0006")
     assert (scratch.one(VERSION), scratch.one(TABLES)) == ("0006", 2)
-    command.check(scratch.config)

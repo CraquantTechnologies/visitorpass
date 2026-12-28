@@ -330,7 +330,8 @@ export function installFakeApi() {
       const isForm = options.body instanceof FormData;
       const body = options.body && !isForm ? JSON.parse(options.body) : options.body;
       const token = options.headers?.Authorization?.replace('Bearer ', '');
-      api.calls.push({ path, url, query, body, token, headers: options.headers });
+      const { method = 'GET', headers } = options;
+      api.calls.push({ path, method, url, query, body, token, headers });
       await Promise.resolve();
 
       if (api.offline) throw new TypeError('Failed to fetch');

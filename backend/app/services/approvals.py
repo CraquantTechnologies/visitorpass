@@ -157,22 +157,22 @@ def _audit(
 # Expiry. There is no job yet, so every read and every action closes what is overdue first.
 
 
-def _overdue(now: datetime) -> ColumnElement[bool]:
+def overdue(now: datetime) -> ColumnElement[bool]:
     return and_(VisitApproval.state == "pending", VisitApproval.expires_at <= now)
 
 
-def _expire(session: Session, now: datetime, *where: ColumnElement[bool]) -> list[Visit]:
-    """Close overdue requests and return their visits, for _audit_expired. Each one only once."""
-    overdue = (
+def expire(session: Session, now: datetime, *where: ColumnElement[bool]) -> list[Visit]:
+    """Close overdue requests and return their visits, for audit_expired. Each one only once."""
+    late = (
         select(VisitApproval.id)
-        .where(_overdue(now), *where)
+        .where(overdue(now), *where)
         .order_by(VisitApproval.id)
         .limit(_EXPIRE_AT_ONCE)
         .with_for_update(skip_locked=True)
     )
     closed = session.scalars(
         update(VisitApproval)
-        .where(VisitApproval.id.in_(overdue.scalar_subquery()), VisitApproval.state == "pending")
+        .where(VisitApproval.id.in_(late.scalar_subquery()), VisitApproval.state == "pending")
         .values(state="expired")
         .returning(VisitApproval.visit_id)
         .execution_options(synchronize_session=False)
@@ -182,7 +182,7 @@ def _expire(session: Session, now: datetime, *where: ColumnElement[bool]) -> lis
     return list(session.scalars(select(Visit).where(Visit.id.in_(closed)).order_by(Visit.id)))
 
 
-def _audit_expired(session: Session, visits: Iterable[Visit]) -> None:
+def audit_expired(session: Session, visits: Iterable[Visit]) -> None:
     for visit in visits:
         _audit(
             session,
@@ -310,16 +310,16 @@ def resend_link(
         _lock_approval(session, found.id)
         # Only now, because waiting for a lock takes time.
         now = utcnow()
-        expired = _expire(session, now, VisitApproval.id == found.id)
+        expired = expire(session, now, VisitApproval.id == found.id)
         result = _replace_link(session, user, visit, found.id, now)
         if isinstance(result, Refusal):
-            _audit_expired(session, expired)
+            audit_expired(session, expired)
             return result
         resent, message = result
         response = _resent_link.dump_python(resent, mode="json")
         store_response(session, user, key, request_hash, response, now)
         session.flush()
-        _audit_expired(session, expired)
+        audit_expired(session, expired)
         _audit(
             session,
             visit,
@@ -403,10 +403,10 @@ def _status(
     count, last = links.get(approval.id, (0, None))
     sms_status = "limited" if last is None else "cancelled" if last.replaced_at else last.sms_status
     # One that another request is closing at this moment is overdue as well.
-    overdue = approval.state == "pending" and approval.expires_at <= now
+    late = approval.state == "pending" and approval.expires_at <= now
     return {
         "visit_id": approval.visit_id,
-        "state": "expired" if overdue else approval.state,
+        "state": "expired" if late else approval.state,
         "host_id": approval.host_id,
         "host_name": host_name,
         "approve_from": approval.approve_from,
@@ -429,7 +429,7 @@ def approval_status(
             return SESSION_ENDED
         if _site_visit(session, user, visit_id) is None:
             return VISIT_NOT_FOUND
-        _audit_expired(session, _expire(session, now, VisitApproval.visit_id == visit_id))
+        audit_expired(session, expire(session, now, VisitApproval.visit_id == visit_id))
         found = session.execute(
             select(VisitApproval, Host.name)
             .join(Host, Host.id == VisitApproval.host_id)
@@ -458,13 +458,13 @@ def list_approvals(
             return SESSION_ENDED
         # Also for visitors who have left, so that their requests do not stay open for ever.
         here = select(Visit.id).where(Visit.site_id == user.site_id).scalar_subquery()
-        _audit_expired(session, _expire(session, now, VisitApproval.visit_id.in_(here)))
+        audit_expired(session, expire(session, now, VisitApproval.visit_id.in_(here)))
 
         in_state = VisitApproval.state == state
         if state == "pending":
             in_state = and_(in_state, VisitApproval.expires_at > now)
         elif state == "expired":
-            in_state = or_(in_state, _overdue(now))
+            in_state = or_(in_state, overdue(now))
         query = (
             select(VisitApproval, Host.name, Visit, Gate.name)
             .join(Host, Host.id == VisitApproval.host_id)
@@ -526,9 +526,9 @@ def _open_link(session: Session, hashed: bytes) -> _OpenLink | Refusal:
     if link.replaced_at is not None:
         return LINK_REPLACED
     visit = session.scalars(select(Visit).where(Visit.id == approval.visit_id)).one()
-    expired = _expire(session, utcnow(), VisitApproval.id == approval.id)
+    expired = expire(session, utcnow(), VisitApproval.id == approval.id)
     if expired or approval.state != "pending":
-        _audit_expired(session, expired)
+        audit_expired(session, expired)
         return LINK_EXPIRED
     if visit.status != "checked_in":
         return VISIT_NOT_OPEN

@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     LargeBinary,
     Text,
     UniqueConstraint,
@@ -32,6 +33,8 @@ class AuditEvent(Base):
             ["sites.tenant_id", "sites.id"],
             name="audit_events_site_fkey",
         ),
+        Index("audit_events_occurred_at_idx", "tenant_id", "occurred_at", "seq"),
+        Index("audit_events_entity_idx", "tenant_id", "entity_type", "entity_id", "seq"),
         CheckConstraint("seq >= 1", name="audit_events_seq_check"),
         CheckConstraint(
             "actor_type IN ('guard', 'admin', 'host_link', 'system')",
