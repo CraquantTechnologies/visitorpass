@@ -1,4 +1,4 @@
-"""Migration 0007 on a scratch database: down and up again, and the models match the schema."""
+"""Migration 0007 on a scratch database: down and up again."""
 
 from alembic import command
 from tests.conftest import DatabaseUrls
@@ -25,4 +25,3 @@ def test_down_and_up_again(scratch_database: DatabaseUrls) -> None:
 
     command.upgrade(scratch.config, "0007")
     assert (scratch.one(VERSION), scratch.one(INDEXES), scratch.one(VALID)) == ("0007", 5, True)
-    command.check(scratch.config)

@@ -24,6 +24,7 @@ const fetched = (path) => async (filters, cursor) => {
 };
 
 export const VISITS = posted('/admin/visits/search', 'visits');
+export const HOSTS = posted('/admin/hosts/search', 'hosts');
 export const EVENTS = posted('/admin/audit/search', 'events');
 export const APPROVALS_REPORT = fetched('/admin/reports/approvals');
 export const OVERRIDES_REPORT = fetched('/admin/reports/overrides');
@@ -73,7 +74,15 @@ export function usePages(getPage) {
     [getPage],
   );
 
-  return { list, failure, busy, load };
+  /** After a change to the data. The next visit to the list asks again. */
+  const forget = useCallback(() => {
+    newest.current += 1; // also what is still on its way
+    setList(null);
+    setFailure(null);
+    setBusy(false);
+  }, []);
+
+  return { list, failure, busy, load, forget };
 }
 
 /**

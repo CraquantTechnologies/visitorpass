@@ -65,7 +65,7 @@ Every table carries `tenant_id`. Isolation is enforced twice: the API sets the t
 | `users` | guards and admins: role, name, site, registered mobile, PIN hash, active | PIN hashed with argon2; lockout after 5 wrong tries |
 | `admin_credentials` | one row per admin: password hash, temporary password expiry, authenticator set-up ID, last code step, wrong-code count | the authenticator's secret is computed, never stored; the app role cannot add a row (decision 0013) |
 | `admin_recovery_codes` | HMAC of each recovery code, used and revoked times | 10 per set-up, each works once |
-| `hosts` | name, mobile, email, department, active | optional on a visit |
+| `hosts` | name, mobile, email, department, active, site (empty for every site) | optional on a visit. The API role may add hosts and change them, limited to named columns, but never delete one (decision 0016) |
 | `visitors` | visitor profiles: one or more per tenant and mobile, each with name, company, last visit | not unique on (`tenant_id`, `mobile`): several people can share a mobile, and the guard picks a profile or adds a new person |
 | `visits` | the core record, see below | one row per entry |
 | `visit_approvals` | one request to a host about a visit: host, state, approve-from time, rejection note, decided time, expiry | at most one per visit; separate from the visit's status |
@@ -213,12 +213,15 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | Admin | `GET /admin/dashboard` | admin | today's six numbers and the check-ins of each hour, for all sites or one |
 | Admin | `GET /admin/reports/approvals`, `GET /admin/reports/overrides` | admin | counts by state or by reason code over at most 92 days, for all sites or one, with the rows behind them. Cursor pages |
 | Admin | `GET /admin/filters` | admin | the sites, gates and users for the filters, inactive ones too, and the offset of the admin's clock |
-| Admin | `POST /admin/hosts/search` | admin | all hosts of the client by name, inactive ones too, for the host filter. Cursor pages |
+| Admin | `POST /admin/hosts/search` | admin | all hosts of the client by name, inactive ones too, for the host list and the register's host filter. Optional site (its own hosts and those of every site) and active state. Only the last 4 digits of the mobile. Cursor pages |
+| Admin | `GET /admin/hosts/{id}` | admin | one host, with the email and only the last 4 digits of the mobile |
+| Admin | `POST /admin/hosts` | admin | add a host (audited). `site_id` is required, null for every site. 404 `site_not_found` for an inactive or foreign site; 409 `host_mobile_in_use` with the other host's ID, name and active state, until sent with `confirm_duplicate` |
+| Admin | `PATCH /admin/hosts/{id}` | admin | change only the fields sent, also switch off and on (audited, one event per changed field). The same refusals |
 | Admin | `POST /admin/visits/search` | admin | the register, newest first: filters and search in the body, because the search can be a name or a mobile and access logs print URLs. Only the last 4 digits of the mobile. Cursor pages |
 | Admin | `GET /admin/visits/{id}` | admin | one visit with the full mobile, approval, overrides and timeline (audited) |
 | Admin | `GET /admin/visits/{id}/photo/entry`, `/exit` | admin | the photo itself, as JPEG (audited) |
 | Admin | `POST /admin/visits/export` | admin | the visits of the same filters as CSV, with full mobiles (audited). 422 `export_too_large` above 50,000 rows, 429 `export_busy` while two others run |
-| Admin | `/admin/hosts`, `/admin/users`, `/admin/settings` | admin | create, read, update, disable |
+| Admin | `/admin/users`, `/admin/settings` | admin | create, read, update, disable. Not built yet |
 | Admin | `POST /admin/audit/search` | admin | the audit trail, newest first, over at most 92 days: filters and search in the body, because the search can be a name. Cursor pages |
 | Admin | `POST /admin/audit/export` | admin | the events of the same filters as CSV (audited). The same limits and refusals as the register's export |
 | Admin | `POST /admin/audit/verify` | admin | check the next 5,000 events of the chain, from the start or from a signed position (audited when the run ends or finds a break). 422 `audit_position_invalid` for a position older than 1 hour |
@@ -375,14 +378,17 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Set up your authenticator | A QR code drawn in the browser, with the setup key and the link as text; then the app's first code |
 | Save your recovery codes | The 10 codes, shown once, with Copy and "I saved them" |
 | Enter your code | The app's 6-digit code, or a recovery code |
-| Frame | Around every screen after sign-in: name, client, menu, site filter and sign-out. Warns when 3 or fewer recovery codes are left. The site filter stays on the current screen |
+| Frame | Around every screen after sign-in: name, client, menu, site filter and sign-out. The menu is Dashboard, Visits, Hosts, Reports and Audit, and wraps on a phone. Warns when 3 or fewer recovery codes are left. The site filter stays on the current screen, but an open visit or host goes back to its list |
 | Dashboard | The first screen, at `/admin`: visits today, inside now, check-outs today, forced out today, waiting for a host and without OTP today, then the check-ins of each hour as bars with their numbers. Visits, inside now, waiting for a host and without OTP link to the rows behind them. Check-outs and forced-outs have no link, because the register filters by check-in time. A Refresh button only |
 | Visits | The register, at first the last 7 days: cards on a phone, a table on a wide screen. Filters for days, site, gate, status, visitor type, host's answer and host; search by name, company, last 4 digits or full mobile. "Load more", Refresh and "Export CSV" |
 | Visit | Full mobile, entry, exit, overrides, the host's answer with every link sent, and the timeline. Photos load only on "Show entry photo" or "Show exit photo" |
+| Hosts | All hosts by name, with department, site or "All sites", the last 4 digits of the mobile, and active or switched off. Search by name and a state filter, sent with "Show hosts"; "Load more" and Refresh |
+| Add host | Name, mobile, email, department and site. The site must be chosen, and "All sites" is a choice of its own. If another host has the mobile, the screen names them and offers "Save anyway" |
+| Host | The details, of which only the changed ones are sent; "Replace number", with the new number typed in full; "Switch off" and "Switch on", which ask first |
 | Reports | Two tabs, host approvals and OTP overrides: days, totals by answer or by reason, and the rows with "Open visit". The overrides show the guard's note and whether there is a photo, but not the visitor's name |
 | Audit trail | The events in words, at first the last 7 days, with filters, search, "Load more", Refresh and "Export CSV". "Verify chain" shows how far it is and the first broken event, with Stop and Continue; it pauses after each request for as long as that took, to leave room for the gate |
 
-The filters stay in the address, so reload and Back work; the search text stays in memory only. Nothing refreshes by itself, because that would keep an unattended session open. Days and times follow `DISPLAY_UTC_OFFSET_MINUTES` (default 330, India), whatever the computer is set to; stored times stay UTC. A range covers at most 366 days in the register, and 92 for an export, a report or the audit trail; only a search by full mobile needs none. See decisions 0014 and 0015.
+The filters stay in the address, so reload and Back work; the search text stays in memory only. Nothing refreshes by itself, because that would keep an unattended session open. Days and times follow `DISPLAY_UTC_OFFSET_MINUTES` (default 330, India), whatever the computer is set to; stored times stay UTC. A range covers at most 366 days in the register, and 92 for an export, a report or the audit trail; only a search by full mobile needs none. The host list has no days. See decisions 0014, 0015 and 0016.
 
 The admin screens are in English only for now; their texts are in `src/i18n/admin.en.js`.
 
@@ -444,7 +450,8 @@ Phases run in order; frontend wiring for each screen happens alongside the backe
 - 5b-1, visitor register, visit detail, photos and CSV export: built, and its performance measured with 300,000 visits (decision 0014)
 - 5b-2, dashboard, approval and override reports, audit screen and verification: built (decision 0015). The speed of the verification must be measured again on Azure
 - Force-out by an admin: a small step of its own, later
-- 5c, hosts, guards, devices and settings
+- 5c-1, hosts, backend and screens: built (decision 0016)
+- 5c, the rest: guards and their devices (5c-2), then settings (5c-3)
 
 **Exit criteria**
 

@@ -313,6 +313,10 @@ export default {
   'error.audit_position_invalid':
     'ऑडिट ट्रेल की यह जाँच बहुत देर तक रुकी रही। इसे फिर से शुरू करें।',
 
+  // Codes from the admin's hosts. Drafts: these two still need a Hindi reader.
+  'error.site_not_found': 'यह साइट उपलब्ध नहीं है। दूसरी साइट चुनें।',
+  'error.host_mobile_in_use': 'यह मोबाइल नंबर पहले से किसी दूसरे होस्ट के पास है।',
+
   // Found by the app itself
   'error.current_pin_wrong': 'अभी का PIN ग़लत है।',
   'error.host_unavailable': 'इस होस्ट को अब लिंक नहीं भेजा जा सकता।',

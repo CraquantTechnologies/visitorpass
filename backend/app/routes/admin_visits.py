@@ -10,10 +10,9 @@ from app.errors import unwrap
 from app.routes.days import REPORT_DAYS, Day, check_days
 from app.routes.deps import Admin, EngineDep, PhotoStoreDep, no_store
 from app.routes.fields import Search, csv_response
-from app.routes.hosts import SearchIn as HostSearchIn
 from app.routes.paging import BodyCursor, decode_cursor, encode_cursor
 from app.routes.visits import VisitorType
-from app.services import admin_filters, admin_visits, hosts
+from app.services import admin_filters, admin_visits
 
 router = APIRouter(prefix="/admin", tags=["admin register"], dependencies=[Depends(no_store)])
 
@@ -78,14 +77,6 @@ class RegisterOut(BaseModel):
 @router.get("/filters")
 def filters(claims: Admin, engine: EngineDep) -> admin_filters.Choices:
     return admin_filters.choices(engine, claims.tenant_id)
-
-
-@router.post("/hosts/search")
-def search_hosts(body: HostSearchIn, claims: Admin, engine: EngineDep) -> hosts.AdminHostPage:
-    search = body.search.strip() if body.search else None
-    return hosts.search_all_hosts(
-        engine, claims.tenant_id, search=search, cursor=body.cursor, limit=body.limit
-    )
 
 
 @router.post("/visits/search")

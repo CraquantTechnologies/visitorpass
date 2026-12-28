@@ -374,8 +374,11 @@ ol.card {
   color: var(--brand);
 }
 
-.admin nav a {
-  margin-right: 1.25rem;
+/* Wraps, so that every item can be seen on a 360px phone. */
+.admin nav {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 1.25rem;
 }
 
 .admin nav a.active {
@@ -400,6 +403,17 @@ ol.card {
 
 .folded {
   display: none;
+}
+
+.host-form {
+  max-width: 30rem;
+}
+
+.host-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .folded.open {

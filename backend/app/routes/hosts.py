@@ -1,4 +1,4 @@
-"""The hosts a guard can pick. Hosts are added with app.cli until the admin screens exist."""
+"""The hosts a guard can pick. The admin's part is in app.routes.admin_hosts."""
 
 import uuid
 from typing import Annotated

@@ -110,6 +110,28 @@ def test_changes_are_audited_without_personal_data(
         assert verify_chain(session, world.tenant_id) is None
 
 
+def test_vp_asks_nothing_about_a_shared_mobile_or_a_closed_site(
+    world: World, capsys: pytest.CaptureFixture[str]
+) -> None:
+    site = str(world.site_id)
+    world.as_owner("UPDATE sites SET status = 'inactive'")
+    first = _add(world, "Asha")
+    second = _add(world, "Bina", "--site", site)  # the same mobile
+    assert _vp(world, "update-host", "--host", first, "--site", site) == 0
+    assert _vp(world, "update-host", "--host", second, "--mobile", "9812345679") == 0
+    assert _vp(world, "update-host", "--host", second, "--mobile", MOBILE) == 0
+    printed = capsys.readouterr()
+    assert printed.out.splitlines() == [
+        f"host ID: {first}",
+        f"host ID: {second}",
+        "changed: site_id",
+        "changed: mobile",
+        "changed: mobile",
+    ]
+    assert printed.err == ""
+    assert {r.site_id for r in world.rows("SELECT site_id FROM hosts")} == {world.site_id}
+
+
 def test_unknown_host(world: World, capsys: pytest.CaptureFixture[str]) -> None:
     assert _vp(world, "update-host", "--host", str(uuid.uuid4()), "--name", "x") == 1
     assert "no host with that ID" in capsys.readouterr().err

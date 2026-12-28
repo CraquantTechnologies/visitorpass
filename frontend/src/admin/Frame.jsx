@@ -10,9 +10,12 @@ import { clockAt } from './clock.js';
 import { AdminContext } from './context.js';
 import Dashboard from './dashboard/Dashboard.jsx';
 import { readFilters } from './filters.js';
+import Host from './hosts/Host.jsx';
+import Hosts from './hosts/Hosts.jsx';
+import NewHost from './hosts/NewHost.jsx';
 import Reports from './reports/Reports.jsx';
 import { useLoad } from './useLoad.js';
-import { APPROVALS_REPORT, EVENTS, OVERRIDES_REPORT, usePages, VISITS } from './usePages.js';
+import { APPROVALS_REPORT, EVENTS, HOSTS, OVERRIDES_REPORT, usePages, VISITS } from './usePages.js';
 import VisitDetail from './visits/VisitDetail.jsx';
 import Visits from './visits/Visits.jsx';
 
@@ -20,9 +23,13 @@ const FEW_CODES = 3;
 const MENU = [
   ['dashboard', '/admin'],
   ['visits', '/admin/visits'],
+  ['hosts', '/admin/hosts'],
   ['reports', '/admin/reports'],
   ['audit', '/admin/audit'],
 ];
+
+// One visit or one host, but not the form for a new host. The first part is its list.
+const ONE_OF_A_LIST = /^(\/admin\/(?:visits|hosts))\/(?!new$)./;
 
 const loadFrame = async () => {
   const [admin, choices] = await Promise.all([
@@ -81,20 +88,22 @@ function SignedIn({ admin, choices, signOutButton }) {
   const approvals = usePages(APPROVALS_REPORT);
   const overrides = usePages(OVERRIDES_REPORT);
   const events = usePages(EVENTS);
+  const hosts = usePages(HOSTS);
   const [typed, setTyped] = useState({ search: '', host: null });
   const [typedAudit, setTypedAudit] = useState('');
+  const [typedHosts, setTypedHosts] = useState('');
   const [openedId, setOpenedId] = useState(null);
 
   const filters = readFilters(new URLSearchParams(location.search), choices, context.clock);
 
   function pickSite(site) {
-    // The screen and its other filters stay. A gate belongs to one site, and so does a visit.
+    // The screen and its other filters stay. A gate belongs to one site, and so does a
+    // visit; an opened host may belong to another one too.
     const params = new URLSearchParams(location.search);
     params.delete('gate');
     if (site) params.set('site', site);
     else params.delete('site');
-    const onVisit = location.pathname.startsWith('/admin/visits/');
-    const pathname = onVisit ? '/admin/visits' : location.pathname;
+    const pathname = ONE_OF_A_LIST.exec(location.pathname)?.[1] ?? location.pathname;
     navigate({ pathname, search: String(params) });
   }
 
@@ -150,6 +159,15 @@ function SignedIn({ admin, choices, signOutButton }) {
           />
           <Route path="visits/:id" element={<OneVisit />} />
           <Route
+            path="hosts"
+            element={<Hosts pages={hosts} typed={typedHosts} onTyped={setTypedHosts} />}
+          />
+          <Route
+            path="hosts/new"
+            element={<NewHost site={filters.site} onSaved={hosts.forget} />}
+          />
+          <Route path="hosts/:id" element={<OneHost onSaved={hosts.forget} />} />
+          <Route
             path="reports"
             element={
               <Navigate
@@ -181,4 +199,9 @@ function SignedIn({ admin, choices, signOutButton }) {
 function OneVisit() {
   const { id } = useParams();
   return <VisitDetail key={id} id={id} />;
+}
+
+function OneHost({ onSaved }) {
+  const { id } = useParams();
+  return <Host key={id} id={id} onSaved={onSaved} />;
 }

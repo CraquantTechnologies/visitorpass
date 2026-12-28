@@ -342,7 +342,7 @@ export function installFakeApi() {
         return reply;
       }
       if (path.startsWith('/admin/')) {
-        const reply = api.admin.reply(path, body, token, query);
+        const reply = api.admin.reply(path, body, token, query, method);
         if (lost.delete(path)) throw new TypeError('Failed to fetch');
         return reply;
       }
