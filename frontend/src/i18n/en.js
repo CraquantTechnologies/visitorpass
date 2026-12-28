@@ -309,6 +309,8 @@ export default {
   // Codes from the admin's register
   'error.export_busy': 'Too many exports are running. Try again in a minute.',
   'error.export_too_large': 'Too many visits for one file. Choose fewer days or more filters.',
+  'error.audit_position_invalid':
+    'This check of the audit trail was left for too long. Start it again.',
 
   // Found by the app itself
   'error.current_pin_wrong': 'The current PIN is wrong.',

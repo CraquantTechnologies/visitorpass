@@ -5,8 +5,8 @@ import pytest
 from app.services import provisioning
 from tests.approval import Approval
 from tests.entry import Entry, outcome
-from tests.helpers import open_admin_session
-from tests.register import Register
+from tests.helpers import open_admin_session, tamper
+from tests.register import Register, override_entry
 
 
 @pytest.fixture
@@ -69,6 +69,54 @@ def test_nothing_of_another_client(entry: Entry, stranger: Register) -> None:
     assert "export.csv" not in before
 
 
+def test_no_numbers_reports_or_events_of_another_client(entry: Entry, stranger: Register) -> None:
+    world = entry.world
+    approval = Approval.begin(entry)
+    visit_id = approval.ask()
+    override_entry(entry)
+    own = Register.begin(world)
+    assert own.dashboard()["overrides_today"] == 1
+    site = {"site_id": str(world.site_id)}
+    before = world.actions()
+
+    for wanted in ({}, site):
+        numbers = stranger.dashboard(**wanted)
+        del numbers["day"], numbers["as_of"]
+        assert numbers.pop("by_hour") == [0] * 24
+        assert set(numbers.values()) == {0}
+        for name in ("approvals", "overrides"):
+            report = stranger.reported(name, **wanted)
+            assert set(report["counts"].values()) == {0}
+            assert report["rows"] == []
+    cursor = own.audit(limit=1).json()["next_cursor"]
+    theirs = {event["seq"] for event in stranger.events()}
+    assert {event["actor_name"] for event in stranger.events()} <= {None, "Other Admin"}
+    for wanted in (
+        site,
+        {"search": visit_id},
+        {"search": "Test Guard"},
+        {"search": "Asha"},
+        {"actor_id": str(world.guard.user_id)},
+    ):
+        assert stranger.events(**wanted) == [], wanted
+        assert stranger.audit_table(**wanted) == [], wanted
+    assert {event["seq"] for event in stranger.events(cursor=cursor)} <= {
+        *theirs,
+        *(event["seq"] for event in stranger.events(action="export.csv")),
+    }
+
+    # Their check covers their own chain only, and a position cannot be carried over.
+    tamper(
+        *(world.owner_engine, world.tenant_id),
+        "UPDATE audit_events SET action = 'x.y' WHERE tenant_id = :t AND seq = :seq",
+        seq=2,
+    )
+    assert stranger.verified()["broken_seq"] is None
+    assert own.verified()["broken_seq"] == 2
+    before[1] = "x.y"
+    assert world.actions() == [*before, "audit.verified"]
+
+
 def test_a_guard_gets_nothing(entry: Entry) -> None:
     visit = entry.visit()
     guard = Register(entry.world, entry.token)
@@ -80,6 +128,12 @@ def test_a_guard_gets_nothing(entry: Entry) -> None:
         entry.world.get(f"/admin/visits/{visit.json()['id']}", entry.token),
         entry.world.get("/admin/filters", entry.token),
         entry.world.post("/admin/hosts/search", {}, entry.token),
+        entry.world.get("/admin/dashboard", entry.token),
+        guard.report("approvals"),
+        guard.report("overrides"),
+        guard.audit(),
+        guard.audit_export(),
+        guard.verify(),
     ]
     assert {outcome(response) for response in responses} == {(403, "forbidden")}
     assert entry.world.actions() == before

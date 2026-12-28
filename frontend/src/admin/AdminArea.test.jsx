@@ -79,7 +79,7 @@ describe('signing in', () => {
     await heading('Enter your code');
     await enterCode(user);
     await atHome();
-    await heading('Visits');
+    await heading('Dashboard');
     expect(screen.queryByText(/Recovery codes left/)).toBeNull();
     expect(api.bodies('/admin/auth/login')).toEqual([
       { tenant_code: 'acme', user_code: 'boss', password: ADMIN.password },

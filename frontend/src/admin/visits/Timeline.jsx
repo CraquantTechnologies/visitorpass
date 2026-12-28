@@ -1,5 +1,6 @@
 import { useLanguage } from '../../i18n/context.js';
 import { useAdmin } from '../context.js';
+import { whatHappened, whoActed } from '../events.js';
 
 const LOOKS = ['visit.viewed', 'photo.viewed'];
 // The server sends no more than this many looks (app/services/admin_visits.py).
@@ -11,13 +12,6 @@ export default function Timeline({ events }) {
   const { clock } = useAdmin();
   const looks = events.filter((event) => LOOKS.includes(event.action)).length;
 
-  function what({ action, payload }) {
-    const key = `admin.event.${action}`;
-    const text = t(key);
-    if (action === 'photo.viewed' && payload.photo) return t(`${key}.${payload.photo}`);
-    return text === key ? action : text; // an event newer than this app
-  }
-
   return (
     <>
       {looks >= LOOKS_SHOWN && (
@@ -26,13 +20,11 @@ export default function Timeline({ events }) {
       <ol className="timeline">
         {events.map((event) => (
           <li key={event.seq}>
-            <strong>{what(event)}</strong>
+            <strong>{whatHappened(t, event)}</strong>
             <small>
               <time dateTime={event.occurred_at}>{clock.formatTime(event.occurred_at)}</time>
               {' · '}
-              {event.actor_name
-                ? `${event.actor_name} (${t(`admin.actor.${event.actor_type}`)})`
-                : t(`admin.actor.${event.actor_type}`)}
+              {whoActed(t, event)}
             </small>
           </li>
         ))}

@@ -33,7 +33,9 @@ function Section({ title, children }) {
 /** Everything about one visit, with the full mobile. The server audits every opening. */
 export default function VisitDetail({ id }) {
   const { t } = useLanguage();
-  const { search } = useLocation();
+  const { search, state } = useLocation();
+  // From a report or the audit trail. Only an address, which never holds a search text.
+  const from = state?.from;
   const { data: visit, error, reload } = useLoad(() =>
     adminSession.sendSignedIn(`/admin/visits/${encodeURIComponent(id)}`),
   );
@@ -43,7 +45,9 @@ export default function VisitDetail({ id }) {
   return (
     <Screen title={visit ? visit.visitor_name : t('admin.visit.title')} error={shown}>
       <p>
-        <Link to={{ pathname: '/admin/visits', search }}>{t('admin.visit.back')}</Link>
+        <Link to={from ?? { pathname: '/admin/visits', search }}>
+          {t(from ? 'admin.visit.backToList' : 'admin.visit.back')}
+        </Link>
       </p>
       {!visit && !error && <p>{t('common.wait')}</p>}
       {shown && shown !== 'visit_not_found' && (

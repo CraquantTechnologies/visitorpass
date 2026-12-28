@@ -164,6 +164,9 @@ def new_link_token() -> str:
 
 Scope = Literal["full", "pin_change"]
 
+# How long a verification of the audit chain can wait between two steps.
+_AUDIT_POSITION_LIFE = timedelta(hours=1)
+
 
 class PendingClaims(BaseModel):
     """PIN accepted; good only for sending and checking the OTP."""
@@ -219,7 +222,30 @@ class RefreshClaims(BaseModel):
     jti: uuid.UUID
 
 
-Claims = PendingClaims | AdminPendingClaims | AccessClaims | RefreshClaims | VisitorOtpClaims
+class AuditPositionClaims(BaseModel):
+    """Where an admin's verification of the audit chain goes on.
+
+    Signed, so that nobody can skip events and still have a complete check written to the trail.
+    """
+
+    typ: Literal["audit_position"] = "audit_position"
+    tenant_id: uuid.UUID
+    user_id: uuid.UUID
+    next_seq: int
+    # The hash of the event before next_seq, in hex.
+    prev_hash: str
+    # The newest event when the verification started. Later ones are left to the next one.
+    until: int
+
+
+Claims = (
+    PendingClaims
+    | AdminPendingClaims
+    | AccessClaims
+    | RefreshClaims
+    | VisitorOtpClaims
+    | AuditPositionClaims
+)
 _claims_adapter: TypeAdapter[Claims] = TypeAdapter(Annotated[Claims, Field(discriminator="typ")])
 
 
@@ -231,7 +257,14 @@ def encode_token(claims: Claims, expires_at: datetime) -> str:
 
 
 def decode_token[
-    C: (PendingClaims, AdminPendingClaims, AccessClaims, RefreshClaims, VisitorOtpClaims)
+    C: (
+        PendingClaims,
+        AdminPendingClaims,
+        AccessClaims,
+        RefreshClaims,
+        VisitorOtpClaims,
+        AuditPositionClaims,
+    )
 ](kind: type[C], token: str) -> C | None:
     """Return the claims if the token is genuine, unexpired and of this kind."""
     try:
@@ -261,6 +294,10 @@ def new_admin_pending_token(claims: AdminPendingClaims) -> str:
 def new_visitor_otp_token(claims: VisitorOtpClaims) -> str:
     minutes = get_settings().visitor_otp_token_minutes
     return encode_token(claims, utcnow() + timedelta(minutes=minutes))
+
+
+def new_audit_position(claims: AuditPositionClaims) -> str:
+    return encode_token(claims, utcnow() + _AUDIT_POSITION_LIFE)
 
 
 def new_access_token(claims: AccessClaims, *, session_ends: datetime | None = None) -> str:

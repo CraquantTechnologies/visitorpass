@@ -87,6 +87,9 @@ ALLOWED_PAYLOAD_KEYS: dict[str, PayloadKind] = {
     "photos_purged": "count",
     "visitors_purged": "count",
     "rows_exported": "count",
+    # what a verification of this trail covered, and the first broken event if there was one
+    "events_checked": "count",
+    "broken_seq": "count",
     # the days an export covers, because they show what left the system
     "date_from": "date",
     "date_to": "date",
@@ -276,27 +279,51 @@ def append_event(
     return AppendedEvent(id=event_id, seq=seq, hash=event_hash)
 
 
-def verify_chain(session: Session, tenant_id: uuid.UUID) -> int | None:
-    """Recompute the tenant's chain. Return None if intact, or the first broken seq.
+Problem = Literal["missing", "link", "content"]
 
-    A seq is broken if it is missing (a gap), if its prev_hash is not the previous event's
-    hash, or if its hash does not match its content.
+
+@dataclass(frozen=True)
+class ChainCheck:
+    """How far the chain is intact, and what is wrong with the event after that, if anything."""
+
+    next_seq: int
+    # The hash of the event before next_seq.
+    prev_hash: bytes
+    # missing: a gap; link: prev_hash is not the previous event's hash; content: the hash does
+    # not match the event.
+    problem: Problem | None = None
+
+
+def last_seq(session: Session, tenant_id: uuid.UUID) -> int:
+    """The number of the tenant's newest event, or 0."""
+    seq = session.scalar(select(func.max(AuditEvent.seq)).where(AuditEvent.tenant_id == tenant_id))
+    return seq or 0
+
+
+def check_events(
+    session: Session, tenant_id: uuid.UUID, *, start: ChainCheck, until: int, limit: int
+) -> ChainCheck:
+    """Recompute at most limit events, from start up to and including number until.
+
+    A plain read without any lock. Appending holds the tenant's lock until it commits, so once
+    event until is visible, every event before it is too, and a gap is a real one.
     """
     _check_session_tenant(session, tenant_id)
+    last = min(until, start.next_seq + limit - 1)
     # Plain rows, not ORM objects, so the session's identity map can never serve stale values.
     table = AuditEvent.__table__
     rows = session.execute(
         select(table)
-        .where(table.c.tenant_id == tenant_id)
+        .where(table.c.tenant_id == tenant_id, table.c.seq.between(start.next_seq, last))
         .order_by(table.c.seq)
         .execution_options(yield_per=1000)
     )
-    expected_seq, prev_hash = 1, ZERO_HASH
+    seq, prev_hash = start.next_seq, start.prev_hash
     for row in rows:
-        if row.seq != expected_seq:
-            return expected_seq
+        if row.seq != seq:
+            return ChainCheck(seq, prev_hash, "missing")
         if bytes(row.prev_hash) != prev_hash:
-            return expected_seq
+            return ChainCheck(seq, prev_hash, "link")
         recomputed = compute_hash(
             prev_hash,
             canonical_event(
@@ -313,6 +340,20 @@ def verify_chain(session: Session, tenant_id: uuid.UUID) -> int | None:
             ),
         )
         if recomputed != bytes(row.hash):
-            return expected_seq
-        expected_seq, prev_hash = expected_seq + 1, recomputed
-    return None
+            return ChainCheck(seq, prev_hash, "content")
+        seq, prev_hash = seq + 1, recomputed
+    return ChainCheck(seq, prev_hash, "missing" if seq <= last else None)
+
+
+CHAIN_START = ChainCheck(1, ZERO_HASH)
+
+
+def verify_chain(session: Session, tenant_id: uuid.UUID) -> int | None:
+    """Recompute the tenant's whole chain. Return None if intact, or the first broken seq.
+
+    A seq is broken if it is missing (a gap), if its prev_hash is not the previous event's
+    hash, or if its hash does not match its content.
+    """
+    until = last_seq(session, tenant_id)
+    check = check_events(session, tenant_id, start=CHAIN_START, until=until, limit=max(until, 1))
+    return check.next_seq if check.problem else None

@@ -43,6 +43,15 @@ def create_tenant(owner_engine: Engine, name: str) -> TenantRef:
     return TenantRef(tenant_id=tenant_id, site_id=site_id)
 
 
+def tamper(owner_engine: Engine, tenant_id: uuid.UUID, sql: str, seq: int, **params: Any) -> None:
+    """What an attacker with the owner role could do: switch off the guard trigger and edit."""
+    trigger = "audit_events_no_update_delete"
+    with tenant_session(tenant_id, engine=owner_engine) as session:
+        session.execute(text(f"ALTER TABLE audit_events DISABLE TRIGGER {trigger}"))
+        session.execute(text(sql), {"seq": seq, "t": tenant_id, **params})
+        session.execute(text(f"ALTER TABLE audit_events ENABLE TRIGGER {trigger}"))
+
+
 class FakeSms:
     """Records messages instead of sending them."""
 

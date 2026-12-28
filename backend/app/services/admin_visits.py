@@ -6,15 +6,14 @@ audited, as is every look at a photo.
 
 import re
 import uuid
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Literal
 
-from sqlalchemy import ColumnElement, Engine, Row, Select, and_, case, func, or_, select, tuple_
+from sqlalchemy import ColumnElement, Engine, Row, Select, case, func, or_, select, tuple_
 from sqlalchemy.orm import Session, aliased
 
-from app.csv_export import EXPORT_BUSY, EXPORT_TOO_LARGE, MAX_ROWS, csv_file, export_slot
+from app.csv_export import EXPORT_BUSY, CsvFile, csv_of_query, export_slot
 from app.db import tenant_session
 from app.errors import Refusal
 from app.india_time import day_range, local_text, zone_label
@@ -33,8 +32,8 @@ from app.models import (
 )
 from app.providers.photos import PhotoStore
 from app.security import AccessClaims, utcnow
+from app.services.admin_audit import audit_by_admin, events_with_actors
 from app.services.approvals import audit_expired, expire, overdue
-from app.services.audit import append_event
 from app.services.checkout import PHOTO_NOT_FOUND, VISIT_NOT_FOUND
 from app.services.tenant_settings import MOBILE_INVALID, load_settings
 
@@ -152,12 +151,6 @@ class VisitDetail(RegisterLine):
     timeline: list[TimelineEvent]
 
 
-@dataclass(frozen=True)
-class CsvFile:
-    name: str
-    data: bytes = field(repr=False)
-
-
 # What a query returns
 
 
@@ -169,7 +162,7 @@ def _status() -> ColumnElement[str]:
     )
 
 
-def _approval_state(now: datetime) -> ColumnElement[str]:
+def approval_state(now: datetime) -> ColumnElement[str]:
     """Overdue requests count as expired. Only opening the visit closes them."""
     return case(
         (VisitApproval.id.is_(None), "none"),
@@ -189,7 +182,7 @@ def _line_columns(now: datetime) -> tuple[ColumnElement[Any], ...]:
         Site.name.label("site_name"),
         _EntryGate.name.label("gate_name"),
         Host.name.label("host_name"),
-        _approval_state(now).label("approval_state"),
+        approval_state(now).label("approval_state"),
         _status().label("status"),
         Visit.check_in_at.expression,
         Visit.check_out_at.expression,
@@ -247,7 +240,7 @@ def _conditions(
     elif wanted.status is not None:
         where += [Visit.status == "checked_out", _status() == wanted.status]
     if wanted.approval is not None:
-        where.append(_approval_state(now) == wanted.approval)
+        where.append(approval_state(now) == wanted.approval)
 
     search = wanted.search or ""
     if re.fullmatch(r"[0-9]{4}", search):
@@ -303,28 +296,6 @@ def search_visits(
 # One visit
 
 
-def _audit(
-    session: Session,
-    claims: AccessClaims,
-    action: str,
-    entity: tuple[str, uuid.UUID | None],
-    site_id: uuid.UUID | None,
-    **payload: Any,
-) -> None:
-    """Call it last: it holds the tenant's audit lock."""
-    append_event(
-        session,
-        tenant_id=claims.tenant_id,
-        actor_type="admin",
-        actor_id=claims.user_id,
-        action=action,
-        entity_type=entity[0],
-        entity_id=entity[1],
-        site_id=site_id,
-        payload=payload,
-    )
-
-
 def view_visit(engine: Engine, claims: AccessClaims, visit_id: uuid.UUID) -> VisitDetail | Refusal:
     """Everything about one visit, with the full mobile. Every opening is audited."""
     now = utcnow()
@@ -375,7 +346,7 @@ def view_visit(engine: Engine, claims: AccessClaims, visit_id: uuid.UUID) -> Vis
         )
         site_id = visit.site_id
         audit_expired(session, expired)
-        _audit(session, claims, "visit.viewed", ("visit", visit_id), site_id)
+        audit_by_admin(session, claims, "visit.viewed", ("visit", visit_id), site_id)
         return detail
 
 
@@ -405,14 +376,8 @@ def _approval_detail(
 
 def _timeline(session: Session, visit_id: uuid.UUID) -> list[TimelineEvent]:
     """What happened to the visit, and the newest times somebody looked at it, oldest first."""
-    query = (
-        select(AuditEvent, func.coalesce(User.name, Host.name))
-        .outerjoin(
-            User,
-            and_(User.id == AuditEvent.actor_id, AuditEvent.actor_type.in_(("guard", "admin"))),
-        )
-        .outerjoin(Host, and_(Host.id == AuditEvent.actor_id, AuditEvent.actor_type == "host_link"))
-        .where(AuditEvent.entity_type == "visit", AuditEvent.entity_id == visit_id)
+    query = events_with_actors(AuditEvent).where(
+        AuditEvent.entity_type == "visit", AuditEvent.entity_id == visit_id
     )
     happened = session.execute(query.where(AuditEvent.action.not_in(_LOOKS))).all()
     looked = session.execute(
@@ -422,9 +387,14 @@ def _timeline(session: Session, visit_id: uuid.UUID) -> list[TimelineEvent]:
     ).all()
     events = [
         TimelineEvent(
-            event.seq, event.occurred_at, event.actor_type, name, event.action, event.payload
+            row.AuditEvent.seq,
+            row.AuditEvent.occurred_at,
+            row.AuditEvent.actor_type,
+            row.actor_name,
+            row.AuditEvent.action,
+            row.AuditEvent.payload,
         )
-        for event, name in (*happened, *looked)
+        for row in (*happened, *looked)
     ]
     return sorted(events, key=lambda event: event.seq)
 
@@ -441,7 +411,9 @@ def view_photo(
         data = store.read(path) if path is not None else None
         if data is None:
             return PHOTO_NOT_FOUND
-        _audit(session, claims, "photo.viewed", ("visit", visit_id), visit.site_id, photo=which)
+        audit_by_admin(
+            session, claims, "photo.viewed", ("visit", visit_id), visit.site_id, photo=which
+        )
         return data
 
 
@@ -489,10 +461,6 @@ def _csv_row(row: Row[Any]) -> list[object]:
     ]
 
 
-class _TooManyRowsError(Exception):
-    pass
-
-
 def export_visits(
     engine: Engine, claims: AccessClaims, wanted: RegisterFilter
 ) -> CsvFile | Refusal:
@@ -516,29 +484,13 @@ def export_visits(
                 _ExitGuard.name.label("exit_guard"),
                 _ExitGate.name.label("exit_gate_name"),
             ).where(*where)
-            found = session.execute(
-                _newest_first(query).limit(MAX_ROWS + 1).execution_options(yield_per=1000)
-            )
-            count = 0
-
-            def rows() -> Iterator[list[object]]:
-                nonlocal count
-                for row in found:
-                    count += 1
-                    if count > MAX_ROWS:
-                        raise _TooManyRowsError
-                    yield _csv_row(row)
-
-            try:
-                data = csv_file(_header(), rows())
-            except _TooManyRowsError:
-                found.close()
-                return Refusal(
-                    EXPORT_TOO_LARGE.status, EXPORT_TOO_LARGE.code, {"max_rows": MAX_ROWS}
-                )
+            built = csv_of_query(session, _newest_first(query), _header(), _csv_row)
+            if isinstance(built, Refusal):
+                return built
+            data, count = built
             # An unknown site matches no visit, and the audit trail refuses its id.
             site_id = session.scalar(select(Site.id).where(Site.id == wanted.site_id))
-            _audit(
+            audit_by_admin(
                 session,
                 claims,
                 "export.csv",

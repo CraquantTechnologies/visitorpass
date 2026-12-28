@@ -11,7 +11,7 @@ from app.settings import Settings
 from tests.admin import PASSWORD, Admin
 from tests.entry import JPEG, NOTE, Entry
 from tests.helpers import World, wrong
-from tests.register import Register
+from tests.register import Register, override_entry, override_exit
 from tests.test_admin_isolation import TABLES as ADMIN_TABLES
 from tests.test_auth_isolation import TABLES
 from tests.test_visit_isolation import TABLES as VISIT_TABLES
@@ -135,6 +135,36 @@ def test_the_register_logs_and_audits_nothing_personal(
     for place in (caplog.text, printed.out, printed.err, audited, *replies):
         for secret in (national[:-1], "Meera", "Nair Tools", "Quarterly service"):
             assert secret not in place
+
+
+def test_the_audit_screen_shows_and_logs_nothing_personal(
+    entry: Entry, caplog: pytest.LogCaptureFixture, capfd: pytest.CaptureFixture[str]
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    world = entry.world
+    override_exit(entry, override_entry(entry))
+    register = Register.begin(world)
+    national = entry.mobile.removeprefix("+91")
+    register.reported("overrides")
+    register.reported("approvals")
+    register.dashboard()
+    replies = [register.audit(limit=100).text, register.audit_export().text]
+    for search in ("Test Guard", "Zulekha", national):
+        register.events(search=search)
+        register.audit_table(search=search)
+    # Refused searches must not echo what was typed.
+    replies.append(register.audit(search="Zulekha\x00").text)
+    replies.append(register.audit_export(search="Zulekha" * 20).text)
+    register.verified()
+    printed = capfd.readouterr()
+    audited = world.rows("SELECT string_agg(t::text, ' ') AS s FROM audit_events t")[0].s
+    everywhere = (caplog.text, printed.out, printed.err, audited)
+    for place in (*everywhere, *replies):
+        for secret in (national, "Zulekha", "Meera", "Nair Tools", NOTE, world.guard.mobile[3:]):
+            assert secret not in place
+    # The names of who acted are looked up, never stored or logged.
+    for place in everywhere:
+        assert "Test Guard" not in place
 
 
 def test_admin_sign_in_leaves_no_secret(world: World, caplog: pytest.LogCaptureFixture) -> None:

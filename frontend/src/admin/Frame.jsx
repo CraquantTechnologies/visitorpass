@@ -5,16 +5,24 @@ import { adminSession } from '../api/adminSession.js';
 import Screen from '../guard/Screen.jsx';
 import { useAction } from '../guard/useAction.js';
 import { useLanguage } from '../i18n/context.js';
+import Audit from './audit/Audit.jsx';
 import { clockAt } from './clock.js';
 import { AdminContext } from './context.js';
-import { readFilters, toAddress } from './filters.js';
+import Dashboard from './dashboard/Dashboard.jsx';
+import { readFilters } from './filters.js';
+import Reports from './reports/Reports.jsx';
 import { useLoad } from './useLoad.js';
-import { useRegister } from './visits/useRegister.js';
+import { APPROVALS_REPORT, EVENTS, OVERRIDES_REPORT, usePages, VISITS } from './usePages.js';
 import VisitDetail from './visits/VisitDetail.jsx';
 import Visits from './visits/Visits.jsx';
 
 const FEW_CODES = 3;
-const VISITS = '/admin/visits';
+const MENU = [
+  ['dashboard', '/admin'],
+  ['visits', '/admin/visits'],
+  ['reports', '/admin/reports'],
+  ['audit', '/admin/audit'],
+];
 
 const loadFrame = async () => {
   const [admin, choices] = await Promise.all([
@@ -69,16 +77,25 @@ function SignedIn({ admin, choices, signOutButton }) {
     [choices],
   );
   // Kept here while a visit is open. In memory only: a search can be a name or a mobile.
-  const register = useRegister();
+  const register = usePages(VISITS);
+  const approvals = usePages(APPROVALS_REPORT);
+  const overrides = usePages(OVERRIDES_REPORT);
+  const events = usePages(EVENTS);
   const [typed, setTyped] = useState({ search: '', host: null });
+  const [typedAudit, setTypedAudit] = useState('');
   const [openedId, setOpenedId] = useState(null);
 
   const filters = readFilters(new URLSearchParams(location.search), choices, context.clock);
 
   function pickSite(site) {
-    // A gate belongs to one site.
-    const changed = { ...filters, site, gate: '' };
-    navigate({ pathname: VISITS, search: toAddress(changed, context.clock) });
+    // The screen and its other filters stay. A gate belongs to one site, and so does a visit.
+    const params = new URLSearchParams(location.search);
+    params.delete('gate');
+    if (site) params.set('site', site);
+    else params.delete('site');
+    const onVisit = location.pathname.startsWith('/admin/visits/');
+    const pathname = onVisit ? '/admin/visits' : location.pathname;
+    navigate({ pathname, search: String(params) });
   }
 
   return (
@@ -89,11 +106,15 @@ function SignedIn({ admin, choices, signOutButton }) {
             {t('admin.home.signedIn', { name: admin.name, client: admin.tenant_name })}
           </p>
           <nav aria-label={t('admin.nav.label')}>
-            <NavLink
-              to={{ pathname: VISITS, search: filters.site ? `site=${filters.site}` : '' }}
-            >
-              {t('admin.nav.visits')}
-            </NavLink>
+            {MENU.map(([name, pathname]) => (
+              <NavLink
+                key={name}
+                end={name === 'dashboard'}
+                to={{ pathname, search: filters.site ? `site=${filters.site}` : '' }}
+              >
+                {t(`admin.nav.${name}`)}
+              </NavLink>
+            ))}
           </nav>
           <label className="field">
             {t('admin.filters.site')}
@@ -112,6 +133,8 @@ function SignedIn({ admin, choices, signOutButton }) {
           <p className="notice">{t('admin.home.fewCodes', { count: admin.recovery_codes_left })}</p>
         )}
         <Routes>
+          {/* A new screen for every site, so no number of another one stays. */}
+          <Route index element={<Dashboard key={filters.site} site={filters.site} />} />
           <Route
             path="visits"
             element={
@@ -126,11 +149,28 @@ function SignedIn({ admin, choices, signOutButton }) {
             }
           />
           <Route path="visits/:id" element={<OneVisit />} />
-          {/* The dashboard takes this place in slice 5b-2. */}
           <Route
-            path="*"
-            element={<Navigate to={{ pathname: VISITS, search: location.search }} replace />}
+            path="reports"
+            element={
+              <Navigate
+                to={{ pathname: '/admin/reports/approvals', search: location.search }}
+                replace
+              />
+            }
           />
+          <Route
+            path="reports/approvals"
+            element={<Reports key="approvals" kind="approvals" pages={approvals} />}
+          />
+          <Route
+            path="reports/overrides"
+            element={<Reports key="overrides" kind="overrides" pages={overrides} />}
+          />
+          <Route
+            path="audit"
+            element={<Audit pages={events} typed={typedAudit} onTyped={setTypedAudit} />}
+          />
+          <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </div>
     </AdminContext.Provider>

@@ -57,7 +57,7 @@ const setDay = (label, value) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const text = (value) => screen.findByText(value);
 
-async function openRegister(path) {
+async function openRegister(path = '/admin/visits') {
   const view = openAdmin(path);
   await heading('Visits');
   await updated();
@@ -126,7 +126,7 @@ describe('the list', () => {
 
   it('a failed first load can be tried again', async () => {
     api.failNext(SEARCH, () => problem(500, 'http_500'));
-    const { user } = openAdmin();
+    const { user } = openAdmin('/admin/visits');
     await text(/Something went wrong/);
     await user.click(button('Try again'));
     await updated();
@@ -136,7 +136,7 @@ describe('the list', () => {
   it('never refreshes by itself, only with the button', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const { user } = openAdmin();
+    const { user } = openAdmin('/admin/visits');
     await screen.findByRole('table');
     const calls = api.calls.length;
     await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
@@ -229,7 +229,7 @@ describe('filters', () => {
     await waitFor(() =>
       expect(lastSent()).toEqual({ ...WEEK, site_id: NORTH, status: 'left', limit: 50 }),
     );
-    expect(address()).toBe(`/admin/visits?site=${NORTH}&status=left`);
+    expect(address()).toBe(`/admin/visits?status=left&site=${NORTH}`);
     const gates = within(screen.getByLabelText('Entry gate')).getAllByRole('option');
     expect(gates.map((gate) => gate.textContent)).toEqual(['Any', 'Main gate']);
     await user.click(button('Clear filters'));
@@ -345,7 +345,7 @@ describe('the export', () => {
   });
 
   it.each([
-    ['export_too_large', 422, /Too many visits for one file/],
+    ['export_too_large', 422, /Too many rows for one file/],
     ['export_busy', 429, /Too many exports are running/],
   ])('says why the server refused: %s', async (code, status, message) => {
     const { user } = await openRegister();

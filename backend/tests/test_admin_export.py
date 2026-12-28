@@ -4,9 +4,9 @@ from datetime import datetime, time, timedelta
 
 import pytest
 
+from app import csv_export
 from app.csv_export import export_slot
 from app.india_time import display_zone
-from app.services import admin_visits
 from tests.approval import Approval
 from tests.entry import NOTE, Entry, outcome
 from tests.helpers import World
@@ -115,9 +115,9 @@ def test_the_audit_event(entry: Entry, register: Register) -> None:
 def test_the_cap(entry: Entry, register: Register, monkeypatch: pytest.MonkeyPatch) -> None:
     for _ in range(3):
         visit_of(entry)
-    monkeypatch.setattr(admin_visits, "MAX_ROWS", 3)
+    monkeypatch.setattr(csv_export, "MAX_ROWS", 3)
     assert len(register.table()) == 3
-    monkeypatch.setattr(admin_visits, "MAX_ROWS", 2)
+    monkeypatch.setattr(csv_export, "MAX_ROWS", 2)
     before = entry.world.actions()
     response = register.export()
     assert outcome(response) == (422, "export_too_large")

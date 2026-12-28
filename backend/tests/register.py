@@ -1,10 +1,11 @@
-"""An admin at the visitor register, for tests."""
+"""An admin at the register, the reports and the audit trail, for tests."""
 
 import csv
 import io
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from urllib.parse import urlencode
 
 import httpx
 
@@ -28,6 +29,11 @@ def visit_of(entry: Entry, **changes: Any) -> str:
     response = entry.visit(**changes)
     assert response.status_code == 201, response.text
     return str(response.json()["id"])
+
+
+def _table(response: httpx.Response) -> list[dict[str, str]]:
+    assert response.status_code == 200, response.text
+    return list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"), newline="")))
 
 
 @dataclass
@@ -64,9 +70,7 @@ class Register:
         return self.world.post("/admin/visits/export", body, self.token)
 
     def table(self, **changes: Any) -> list[dict[str, str]]:
-        response = self.export(**changes)
-        assert response.status_code == 200, response.text
-        return list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"), newline="")))
+        return _table(self.export(**changes))
 
     def came_at(self, visit_id: str, moment: datetime) -> None:
         self.world.as_owner(
@@ -74,3 +78,76 @@ class Register:
             at=moment.astimezone(UTC),
             id=visit_id,
         )
+
+    def left_at(self, visit_id: str, moment: datetime) -> None:
+        self.world.as_owner(
+            "UPDATE visits SET check_out_at = :at WHERE id = :id",
+            at=moment.astimezone(UTC),
+            id=visit_id,
+        )
+
+    # dashboard and reports
+
+    def dashboard(self, **params: str) -> dict[str, Any]:
+        response = self.world.get(f"/admin/dashboard?{urlencode(params)}", self.token)
+        assert response.status_code == 200, response.text
+        return dict(response.json())
+
+    def report(self, name: str, **changes: Any) -> httpx.Response:
+        params = {k: v for k, v in (days() | changes).items() if v is not None}
+        return self.world.get(f"/admin/reports/{name}?{urlencode(params)}", self.token)
+
+    def reported(self, name: str, **changes: Any) -> dict[str, Any]:
+        response = self.report(name, **changes)
+        assert response.status_code == 200, response.text
+        return dict(response.json())
+
+    # audit trail
+
+    def audit(self, **changes: Any) -> httpx.Response:
+        body = {k: v for k, v in (days() | changes).items() if v is not None}
+        return self.world.post("/admin/audit/search", body, self.token)
+
+    def events(self, **changes: Any) -> list[dict[str, Any]]:
+        response = self.audit(**{"limit": 100} | changes)
+        assert response.status_code == 200, response.text
+        return list(response.json()["events"])
+
+    def audit_export(self, **changes: Any) -> httpx.Response:
+        body = {k: v for k, v in (days() | changes).items() if v is not None}
+        return self.world.post("/admin/audit/export", body, self.token)
+
+    def audit_table(self, **changes: Any) -> list[dict[str, str]]:
+        return _table(self.audit_export(**changes))
+
+    def verify(self, position: str | None = None) -> httpx.Response:
+        return self.world.post("/admin/audit/verify", {"position": position}, self.token)
+
+    def verified(self, position: str | None = None) -> dict[str, Any]:
+        response = self.verify(position)
+        assert response.status_code == 200, response.text
+        return dict(response.json())
+
+
+def override_entry(entry: Entry, **changes: Any) -> str:
+    """Check a new visitor in without the OTP, and return the visit's ID."""
+    entry.world.set("otp_at_check_in", "true")
+    entry.mobile = new_mobile()
+    for _ in range(2):
+        entry.send()
+    token = entry.override(**changes).json()["otp_token"]
+    response = entry.visit(otp_token=token)
+    assert response.status_code == 201, response.text
+    entry.world.set("otp_at_check_in", "false")
+    return str(response.json()["id"])
+
+
+def override_exit(entry: Entry, visit_id: str, **changes: Any) -> None:
+    """Check the entry's current visitor out without the OTP."""
+    entry.world.set("otp_at_check_out", "true")
+    for _ in range(2):
+        entry.send(purpose="check_out")
+    token = entry.override(purpose="check_out", **changes).json()["otp_token"]
+    response = entry.check_out(visit_id, otp_token=token, photo_token=entry.photo())
+    assert response.status_code == 200, response.text
+    entry.world.set("otp_at_check_out", "false")

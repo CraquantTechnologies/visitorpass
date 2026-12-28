@@ -310,6 +310,8 @@ export default {
   // Codes from the admin's register
   'error.export_busy': 'अभी बहुत सारे एक्सपोर्ट चल रहे हैं। एक मिनट बाद फिर से कोशिश करें।',
   'error.export_too_large': 'एक फ़ाइल के लिए विज़िट बहुत ज़्यादा हैं। कम दिन या ज़्यादा फ़िल्टर चुनें।',
+  'error.audit_position_invalid':
+    'ऑडिट ट्रेल की यह जाँच बहुत देर तक रुकी रही। इसे फिर से शुरू करें।',
 
   // Found by the app itself
   'error.current_pin_wrong': 'अभी का PIN ग़लत है।',

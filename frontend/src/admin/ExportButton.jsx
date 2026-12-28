@@ -1,8 +1,8 @@
 import { useState } from 'react';
 
-import { adminSession } from '../../api/adminSession.js';
-import { useAction } from '../../guard/useAction.js';
-import { useLanguage } from '../../i18n/context.js';
+import { adminSession } from '../api/adminSession.js';
+import { useAction } from '../guard/useAction.js';
+import { useLanguage } from '../i18n/context.js';
 
 // 50,000 rows take longer than other requests.
 const TIMEOUT_MS = 120_000;
@@ -18,8 +18,11 @@ function save(file, name) {
   setTimeout(() => URL.revokeObjectURL(url), KEEP_MS);
 }
 
-/** The visits of these filters as a CSV, with full mobiles. problem is why they cannot be. */
-export default function ExportButton({ body, problem }) {
+/**
+ * The rows of these filters as a CSV from path, saved as name and the days. problem is why they
+ * cannot be.
+ */
+export default function ExportButton({ path, name, hint, body, problem }) {
   const { t, tError } = useLanguage();
   const { busy, error, setError, run } = useAction();
   const [done, setDone] = useState(false);
@@ -32,13 +35,13 @@ export default function ExportButton({ body, problem }) {
     }
     run(async () => {
       // A POST, because the search text can be a name or a mobile.
-      const file = await adminSession.sendSignedIn('/admin/visits/export', {
+      const file = await adminSession.sendSignedIn(path, {
         method: 'POST',
         body,
         reply: 'file',
         timeoutMs: TIMEOUT_MS,
       });
-      save(file, `visits-${body.date_from}-to-${body.date_to}.csv`);
+      save(file, `${name}-${body.date_from}-to-${body.date_to}.csv`);
       setDone(true);
     });
   }
@@ -48,7 +51,7 @@ export default function ExportButton({ body, problem }) {
       <button type="button" disabled={busy} onClick={download}>
         {busy ? t('common.wait') : t('admin.export.button')}
       </button>
-      <p className="hint">{t('admin.export.hint')}</p>
+      <p className="hint">{hint}</p>
       <div role="alert" className="alert">
         {error && <p>{tError(error)}</p>}
       </div>

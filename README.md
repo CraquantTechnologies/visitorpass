@@ -105,7 +105,7 @@ changes, every admin needs `vp reset-admin-totp`. The reasons are in
 
 After pulling this slice, run `make migrate` once: it applies migration 0007, which adds indexes only.
 
-After signing in, an admin sees the visits of the last 7 days, with filters, a search by name, company
+Under Visits, an admin sees the visits of the last 7 days, with filters, a search by name, company
 or mobile, and a CSV export of at most 92 days and 50,000 rows. Opening a visit shows the full mobile.
 Opening a visit, looking at a photo and exporting are written to the audit trail.
 
@@ -114,6 +114,17 @@ the admin screens and in the CSV (default 330, India). Stored times stay in UTC.
 
 The endpoints are under `/api/v1/admin` (see the API docs). The reasons are in
 `docs/decisions/0014-admin-visitor-register.md`.
+
+## Admin dashboard, reports and audit trail
+
+After signing in, an admin starts on the dashboard: today's numbers and the check-ins of each hour. The
+menu also leads to Reports (host approvals and OTP overrides) and Audit (search and CSV export of the
+audit trail), each over at most 92 days. These screens need migration 0007, like the register.
+
+"Verify chain" on the audit screen checks that no event was changed or removed. It goes through the trail
+5,000 events at a time, with pauses, so a long trail takes many minutes. It cannot notice that the newest
+events were removed before it started. The reasons are in
+`docs/decisions/0015-admin-dashboard-reports-audit.md`.
 
 ## SMS and host approval
 
