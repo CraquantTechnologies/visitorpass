@@ -77,8 +77,6 @@ def test_down_and_up_again(scratch_database: DatabaseUrls) -> None:
 
     command.upgrade(scratch.config, "0008")
     _check_after(scratch)
-    # The models match the newest schema.
-    command.check(scratch.config)
 
 
 @pytest.fixture

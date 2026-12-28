@@ -316,6 +316,11 @@ export default {
   // Codes from the admin's hosts. Drafts: these two still need a Hindi reader.
   'error.site_not_found': 'यह साइट उपलब्ध नहीं है। दूसरी साइट चुनें।',
   'error.host_mobile_in_use': 'यह मोबाइल नंबर पहले से किसी दूसरे होस्ट के पास है।',
+  // Codes from the admin's guards. Drafts: these three still need a Hindi reader.
+  'error.user_code_in_use':
+    'यह यूज़र कोड पहले से इस्तेमाल में है। दूसरा कोड चुनें, या लिस्ट में गार्ड को देखें: हो सकता है पिछली बार सेव हो गया हो।',
+  'error.guard_mobile_in_use': 'यह मोबाइल नंबर पहले से किसी दूसरे गार्ड के पास है।',
+  'error.last_active_guard': 'इस साइट पर कोई दूसरा गार्ड चालू नहीं है।',
 
   // Found by the app itself
   'error.current_pin_wrong': 'अभी का PIN ग़लत है।',

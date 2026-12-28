@@ -13,7 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.errors import Refusal
-from app.models import Tenant, User
+from app.models import AuthSession, Tenant, User
+from app.security import AccessClaims, utcnow
 from app.services.audit import append_event
 from app.settings import get_settings
 
@@ -46,16 +47,53 @@ def lock_guard(
     return session.scalars(query).one_or_none()
 
 
-def find_guard(session: Session, user_id: uuid.UUID) -> User | None:
-    """Load a guard without locking the row, for requests that only read."""
-    return session.scalars(
-        select(User).where(User.role == "guard", User.id == user_id)
-    ).one_or_none()
-
-
 def tenant_is_active(session: Session, tenant_id: uuid.UUID) -> bool:
     status = session.scalar(select(Tenant.status).where(Tenant.id == tenant_id))
     return status == "active"
+
+
+def family_end(
+    session: Session, user_id: uuid.UUID, family_id: uuid.UUID | None, now: datetime
+) -> datetime | None:
+    """When the user's session ends, or None if it is revoked or already over."""
+    return session.scalar(
+        select(AuthSession.expires_at)
+        .where(
+            AuthSession.family_id == family_id,
+            AuthSession.user_id == user_id,
+            AuthSession.revoked_at.is_(None),
+            AuthSession.expires_at > now,
+        )
+        .limit(1)
+    )
+
+
+def _if_signed_in(session: Session, user: User | None, claims: AccessClaims) -> User | None:
+    if user is None or user.status != "active":
+        return None
+    if family_end(session, user.id, claims.family_id, utcnow()) is None:
+        return None
+    return user if tenant_is_active(session, claims.tenant_id) else None
+
+
+def signed_in_guard(session: Session, claims: AccessClaims) -> User | None:
+    """The guard behind a request that only reads, or None if they may not go on.
+
+    An access token lives for 15 minutes, so it is not enough: the guard must be active and the
+    session still open. Disabling, moving, a PIN reset or a blocked phone then count at once.
+    """
+    user = session.scalars(
+        select(User).where(User.role == "guard", User.id == claims.user_id)
+    ).one_or_none()
+    return _if_signed_in(session, user, claims)
+
+
+def lock_signed_in_guard(session: Session, claims: AccessClaims) -> User | None:
+    """The same for a request that writes, with the row held until the transaction ends.
+
+    The checks come after the lock, so a disable is either seen here or waits for this request.
+    """
+    return _if_signed_in(session, lock_guard(session, user_id=claims.user_id), claims)
 
 
 def is_locked(user: User, now: datetime) -> bool:

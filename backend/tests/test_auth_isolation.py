@@ -78,17 +78,38 @@ def test_cannot_insert_for_another_tenant(filled: World, tenant_b: TenantRef, ta
         )
 
 
-def test_app_role_cannot_create_gates_users_or_change_a_mobile(world: World) -> None:
+def test_app_role_cannot_create_gates_or_change_a_role_or_user_code(world: World) -> None:
     for sql in (
         "INSERT INTO gates (tenant_id, site_id, name) VALUES (:t, :s, 'x') RETURNING id",
-        "INSERT INTO users (tenant_id, site_id, role, user_code, name) "
-        "VALUES (:t, :s, 'admin', 'intruder', 'x') RETURNING id",
-        "UPDATE users SET mobile = '+919999999999' WHERE site_id = :s AND tenant_id = :t "
-        "RETURNING id",
         "UPDATE users SET role = 'admin' WHERE site_id = :s AND tenant_id = :t RETURNING id",
+        "UPDATE users SET user_code = 'x-1' WHERE site_id = :s AND tenant_id = :t RETURNING id",
     ):
         with pytest.raises(ProgrammingError, match="permission denied"):
             world.rows(sql, t=world.tenant_id, s=world.site_id)
+
+
+CHANGES = ("name = 'New'", "mobile = '+919999999999'", "site_id = site_id", "status = 'disabled'")
+
+
+@pytest.mark.parametrize("change", CHANGES)
+def test_app_role_changes_a_guard_but_never_an_admin(world: World, change: str) -> None:
+    sql = f"UPDATE users SET {change} WHERE id = :id RETURNING id"  # noqa: S608
+    assert len(world.rows(sql, id=world.guard.user_id)) == 1
+    with pytest.raises(ProgrammingError, match="only the owner role may change an admin"):
+        world.rows(sql, id=world.admin_id)
+
+
+def test_app_role_cannot_create_an_admin(world: World) -> None:
+    columns = "id, tenant_id, role, user_code, name"
+    with pytest.raises(ProgrammingError, match="row-level security"):
+        with tenant_session(world.tenant_id, engine=world.app_engine) as session:
+            session.execute(
+                text(
+                    f"INSERT INTO users ({columns}) "  # noqa: S608
+                    "VALUES (gen_random_uuid(), :t, 'admin', 'intruder', 'x')"
+                ),
+                {"t": world.tenant_id},
+            )
 
 
 def test_references_cannot_cross_tenants(world: World, tenant_b: TenantRef) -> None:

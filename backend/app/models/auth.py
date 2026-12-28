@@ -113,7 +113,7 @@ class Shift(_TenantRow, Base):
     __tablename__ = "shifts"
     __table_args__ = (
         CheckConstraint(
-            "ended_how IN ('guard', 'logout', 'expired')", name="shifts_ended_how_check"
+            "ended_how IN ('guard', 'logout', 'expired', 'admin')", name="shifts_ended_how_check"
         ),
         CheckConstraint("(ended_at IS NULL) = (ended_how IS NULL)", name="shifts_ended_check"),
         UniqueConstraint("tenant_id", "id", name="shifts_tenant_id_id_key"),

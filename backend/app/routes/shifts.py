@@ -16,9 +16,9 @@ class ShiftStartIn(BaseModel):
 
 @router.post("/start")
 def start(body: ShiftStartIn, claims: Guard, engine: EngineDep) -> shifts.ShiftInfo:
-    return unwrap(shifts.start_shift(engine, claims.tenant_id, claims.user_id, body.gate_id))
+    return unwrap(shifts.start_shift(engine, claims, body.gate_id))
 
 
 @router.post("/end")
 def end(claims: Guard, engine: EngineDep) -> shifts.ShiftInfo:
-    return unwrap(shifts.end_shift(engine, claims.tenant_id, claims.user_id))
+    return unwrap(shifts.end_shift(engine, claims))

@@ -40,12 +40,12 @@ from app.services.guards import (
     audit,
     clear_failures,
     count_failure,
+    family_end,
     is_locked,
     tenant_is_active,
 )
 from app.services.sessions import (
     TokenPair,
-    family_end,
     revoke_family,
     revoke_user_sessions,
     rotate,

@@ -21,7 +21,7 @@ from app.security import (
     new_visitor_otp_token,
     utcnow,
 )
-from app.services.guards import SESSION_ENDED, audit, lock_guard
+from app.services.guards import SESSION_ENDED, audit, lock_signed_in_guard
 from app.services.open_visits import resolve_open_mobile
 from app.services.otp import (
     VISITOR_CHECK_IN,
@@ -68,7 +68,7 @@ class _Gate:
 def _gate(
     session: Session, claims: AccessClaims, typed: str, now: datetime, purpose: Purpose
 ) -> _Gate | Refusal:
-    user = lock_guard(session, user_id=claims.user_id)
+    user = lock_signed_in_guard(session, claims)
     if user is None:
         return SESSION_ENDED
     device_uid = session_device(session, user.id, claims.family_id, now)

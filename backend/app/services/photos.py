@@ -14,7 +14,7 @@ from app.models import PhotoUpload
 from app.providers.photos import PhotoStore
 from app.providers.photos_local import LocalPhotoStore
 from app.security import AccessClaims, utcnow
-from app.services.guards import SESSION_ENDED, find_guard
+from app.services.guards import SESSION_ENDED, signed_in_guard
 from app.settings import get_settings
 
 PHOTO_MAX_BYTES = 500 * 1024
@@ -53,7 +53,7 @@ def store_photo(
     now = utcnow()
     photo_id = uuid.uuid4()
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        if find_guard(session, claims.user_id) is None:
+        if signed_in_guard(session, claims) is None:
             return SESSION_ENDED
         photo = PhotoUpload(
             id=photo_id,

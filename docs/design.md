@@ -62,7 +62,7 @@ Every table carries `tenant_id`. Isolation is enforced twice: the API sets the t
 | --- | --- | --- |
 | `tenants` | client company, sign-in code, plan, retention days, OTP policy, allowed country codes, guard session length, feature flags | settings in one JSON column, changed only by the owner role; flags default off. Built so far: `otp_at_check_in`, `otp_at_check_out`, `allowed_country_codes`, `approval_expiry_minutes` |
 | `sites`, `gates` | factory or office, and its gates | a tenant has one or more sites |
-| `users` | guards and admins: role, name, site, registered mobile, PIN hash, active | PIN hashed with argon2; lockout after 5 wrong tries |
+| `users` | guards and admins: role, name, site, registered mobile, PIN hash, active | PIN hashed with argon2; lockout after 5 wrong tries. The API role may add guards and change their name, mobile, site and status, limited to named columns. It never adds an admin, changes these fields of one, or deletes a user (decision 0017) |
 | `admin_credentials` | one row per admin: password hash, temporary password expiry, authenticator set-up ID, last code step, wrong-code count | the authenticator's secret is computed, never stored; the app role cannot add a row (decision 0013) |
 | `admin_recovery_codes` | HMAC of each recovery code, used and revoked times | 10 per set-up, each works once |
 | `hosts` | name, mobile, email, department, active, site (empty for every site) | optional on a visit. The API role may add hosts and change them, limited to named columns, but never delete one (decision 0016) |
@@ -74,7 +74,7 @@ Every table carries `tenant_id`. Isolation is enforced twice: the API sets the t
 | `sms_log` | template, provider, provider message ID, delivery status | drives billing and the delivery report. Not built; for a host link, `approval_links` keeps the provider and whether it accepted the SMS |
 | `audit_events` | append-only event trail | see Audit trail |
 
-Also stored: `shifts` (guard, gate, start, end, how it ended), `guard_devices` (device, last seen, revoked), `backup_codes` (hashed, single use, expiring), `photo_uploads` (guard, storage path, size, expiry, used time) and `idempotency_keys` (guard, key, request hash, response, expiry). Changes to OTP policy are recorded in the audit trail. Every tenant-owned table, including these, has row-level security.
+Also stored: `shifts` (guard, gate, start, end, how it ended: `guard`, `logout`, `expired` or `admin`), `guard_devices` (device, last seen, revoked), `backup_codes` (hashed, single use, expiring), `photo_uploads` (guard, storage path, size, expiry, used time) and `idempotency_keys` (guard, key, request hash, response, expiry). Changes to OTP policy are recorded in the audit trail. Every tenant-owned table, including these, has row-level security.
 
 **`visits` columns**
 
@@ -171,10 +171,10 @@ The audit trail is a Phase 1 feature because it is what lets a client check ever
 | OTP | `otp.sent`, `otp.verified`, `otp.failed`, `otp.override` (with reason) |
 | Visit | `visit.created`, `visit.checked_in`, `visit.checked_out`, `visit.force_out` |
 | Approval | `approval.link_sent`, `approval.link_resent`, `approval.approved_by_host`, `approval.approved_for_later`, `approval.rejected_by_host`, `approval.expired` |
-| Admin data | `host.created`, `host.updated`, `host.disabled`, `user.created`, `user.disabled`, `settings.changed` |
+| Admin data | `host.created`, `host.updated`, `host.disabled`, `user.created`, `user.updated`, `user.disabled`, `user.enabled`, `settings.changed` |
 | Data handling | `export.csv` (who, row count and days), `visit.viewed` (an admin opened a visit), `photo.viewed` (for an admin with `entry` or `exit`), `purge.run` (counts), `audit.verified` (result, events checked and the first broken event) |
 
-Added events: `shift.started`, `shift.ended` (with how it ended), `auth.backup_code_issued`, `auth.pin_reset`, `auth.pin_changed`, `device.revoked`, `auth.password_changed`, `auth.password_reset`, `auth.totp_enrolled`, `auth.totp_reset`, `auth.recovery_code_used`, `user.enabled`, `tenant.created`, `site.created`, `gate.created`. `settings.changed` carries the old and new value of every setting. Not built: `approval.recorded_by_guard`, `visit.cancelled`.
+Added events: `shift.started`, `shift.ended` (with how it ended), `auth.backup_code_issued`, `auth.pin_reset`, `auth.pin_changed`, `device.revoked`, `auth.password_changed`, `auth.password_reset`, `auth.totp_enrolled`, `auth.totp_reset`, `auth.recovery_code_used`, `tenant.created`, `site.created`, `gate.created`. `settings.changed` carries the old and new value of every setting. Not built: `approval.recorded_by_guard`, `visit.cancelled`.
 
 **Admin screen**
 
@@ -221,7 +221,15 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | Admin | `GET /admin/visits/{id}` | admin | one visit with the full mobile, approval, overrides and timeline (audited) |
 | Admin | `GET /admin/visits/{id}/photo/entry`, `/exit` | admin | the photo itself, as JPEG (audited) |
 | Admin | `POST /admin/visits/export` | admin | the visits of the same filters as CSV, with full mobiles (audited). 422 `export_too_large` above 50,000 rows, 429 `export_busy` while two others run |
-| Admin | `/admin/users`, `/admin/settings` | admin | create, read, update, disable. Not built yet |
+| Admin | `POST /admin/users/search` | admin | the client's guards by name, those switched off too: search by name or user code, optional site and active state. Only the last 4 digits of the mobile. Cursor pages. Admins are never found by this or the next five |
+| Admin | `GET /admin/users/{id}` | admin | one guard: the open shift, a lock, a temporary PIN not yet changed, and whether they are the last active guard of the site |
+| Admin | `POST /admin/users` | admin | add a guard (audited); returns the temporary PIN, shown once. 409 `user_code_in_use`; 409 `guard_mobile_in_use` with the other guard's ID, name and active state, until sent with `confirm_duplicate`; 404 `site_not_found` for an inactive or foreign site |
+| Admin | `PATCH /admin/users/{id}` | admin | change only the name, mobile or site sent (audited, one event per changed field). Another site ends the sessions and the open shift. The same refusals for the mobile and the site; 409 `last_active_guard` for moving the last active guard of a site, until sent with `confirm_last_guard` |
+| Admin | `POST /admin/users/{id}/disable`, `/enable` | admin | switch a guard off, which ends the sessions, the open shift and an unused backup code at once, or on again (audited). `last_active_guard` as above for switching off |
+| Admin | `POST /admin/users/{id}/reset-pin`, `/backup-code` | admin | a new temporary PIN, or a one-time code in place of the OTP; each is shown once (audited) |
+| Admin | `GET /admin/devices` | admin | the phones that guards signed in on, one row per guard and phone. Filters: guard, site, blocked or not. Cursor pages |
+| Admin | `POST /admin/devices/{id}/revoke` | admin | block the phone for every guard of the client, ending the sessions on it and the open shifts of guards signed in on it (audited) |
+| Admin | `/admin/settings` | admin | read and update. Not built yet |
 | Admin | `POST /admin/audit/search` | admin | the audit trail, newest first, over at most 92 days: filters and search in the body, because the search can be a name. Cursor pages |
 | Admin | `POST /admin/audit/export` | admin | the events of the same filters as CSV (audited). The same limits and refusals as the register's export |
 | Admin | `POST /admin/audit/verify` | admin | check the next 5,000 events of the chain, from the start or from a signed position (audited when the run ends or finds a break). 422 `audit_position_invalid` for a position older than 1 hour |
@@ -237,7 +245,8 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 - Not built: `POST /visits/{id}/approve` (a guard's approval by phone or in person) and `POST /visits/{id}/cancel`.
 - The host decision accepts `approve_from` (a later time, at most 24 hours ahead) as well as approve and reject.
 - `GET /admin/reports/approvals` counts by state only, and `GET /admin/reports/overrides` by reason code, both filterable by date and site. Any further breakdown of the approvals is a wishlist item (decision 0015).
-- `GET /admin/devices` and `POST /admin/devices/{id}/revoke` list devices and revoke one for the whole tenant.
+- `GET /admin/devices` and `POST /admin/devices/{id}/revoke` list devices and block a phone for the whole tenant.
+- Every guard request except sign-out checks that the guard, the client and the session are still active; otherwise 401 `session_ended` (decision 0017).
 - `POST /auth/change-pin` replaces a temporary PIN. See decision 0007 for guard sign-in.
 - OTP at check-out applies when the client policy requires it. Every status change is a conditional update.
 
@@ -252,9 +261,9 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | Cancel a visit (not built) | yes | yes | no | no |
 | Force a visit out, with a reason | yes | yes | no | no |
 | OTP override, where OTP is required | yes | no | no | no |
-| Start and end a shift | yes | no | no | no |
+| Start and end a shift | yes | only end one, by switching off or moving the guard, or blocking the phone | no | no |
 | Register, reports, audit log, exports, settings | no | yes | no | no |
-| Hosts, guards, backup codes, PIN resets, devices | no | yes | no | no |
+| Add and change hosts and guards, switch them off and on; reset PINs, make backup codes, block phones | no | yes | no | no |
 | View a photo (audited) | open visits at own site only | yes | no | no |
 | Purge, chain verification and anchoring, expire stale requests | no | no | no | yes |
 
@@ -304,12 +313,12 @@ The client is the data fiduciary and Craquant is its processor. The contract sho
 **Application security**
 
 - Guard sign-in is user code plus PIN plus an OTP to the guard’s registered mobile, bound to a device ID, with lockout after 5 wrong attempts. The prototype's bare 4-digit PIN is not enough on its own.
-- Short-lived access tokens with refresh rotation; a guard can be disabled by an admin and the session ends at the next refresh.
+- Short-lived access tokens with refresh rotation. Every guard request except sign-out also checks in the database that the guard and the client are active and the session is live. So switching a guard off, moving them, a PIN reset, a blocked phone and a suspended client count at once (decision 0017).
 - Input validation on every endpoint (Pydantic), parameterised queries only, and rate limits on OTP, login and host-link endpoints.
 - HTTPS only, HSTS, strict CORS to the app's own origin, and security headers on the frontend.
 - Photos are uploaded through the API, stored in a private container, and read only through the API, which checks the role and audits every view (decision 0014).
 - Secrets in Key Vault; database and blob storage encrypted at rest by Azure; backups encrypted.
-- Admin sign-in is a password plus an authenticator code every time, with 10 one-time recovery codes. An admin's session lasts 8 hours at most and ends after 30 minutes without use (decision 0013). Guard sessions last 6 hours (one setting for all clients for now; per client later) and end at sign-out. An admin can revoke a guard’s device or issue a backup code.
+- Admin sign-in is a password plus an authenticator code every time, with 10 one-time recovery codes. An admin's session lasts 8 hours at most and ends after 30 minutes without use (decision 0013). Guard sessions last 6 hours (one setting for all clients for now; per client later) and end at sign-out. An admin can switch a guard off, block a phone, reset a PIN or issue a backup code.
 
 **DPDP obligations and how the product meets them**
 
@@ -369,7 +378,7 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Visitor pass | "Checked in", name, photo, gate and time, then "Next visitor". With a host also the state of the approval, the host's note, the SMS status and "Send the link again" |
 | Waiting for host | The requests for visitors still inside, one state at a time, opening on those that wait. Each opens a screen with the host's answer |
 
-**Admin screens (slices 5a, 5b-1 and 5b-2, under `/admin`)**
+**Admin screens (slices 5a, 5b-1, 5b-2, 5c-1 and 5c-2, under `/admin`)**
 
 | Screen | What it does |
 | --- | --- |
@@ -378,17 +387,21 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Set up your authenticator | A QR code drawn in the browser, with the setup key and the link as text; then the app's first code |
 | Save your recovery codes | The 10 codes, shown once, with Copy and "I saved them" |
 | Enter your code | The app's 6-digit code, or a recovery code |
-| Frame | Around every screen after sign-in: name, client, menu, site filter and sign-out. The menu is Dashboard, Visits, Hosts, Reports and Audit, and wraps on a phone. Warns when 3 or fewer recovery codes are left. The site filter stays on the current screen, but an open visit or host goes back to its list |
+| Frame | Around every screen after sign-in: name, client, menu, site filter and sign-out. The menu is Dashboard, Visits, Hosts, Guards, Reports and Audit, and wraps on a phone. Warns when 3 or fewer recovery codes are left. The site filter stays on the current screen, but an open visit, host or guard goes back to its list |
 | Dashboard | The first screen, at `/admin`: visits today, inside now, check-outs today, forced out today, waiting for a host and without OTP today, then the check-ins of each hour as bars with their numbers. Visits, inside now, waiting for a host and without OTP link to the rows behind them. Check-outs and forced-outs have no link, because the register filters by check-in time. A Refresh button only |
 | Visits | The register, at first the last 7 days: cards on a phone, a table on a wide screen. Filters for days, site, gate, status, visitor type, host's answer and host; search by name, company, last 4 digits or full mobile. "Load more", Refresh and "Export CSV" |
 | Visit | Full mobile, entry, exit, overrides, the host's answer with every link sent, and the timeline. Photos load only on "Show entry photo" or "Show exit photo" |
 | Hosts | All hosts by name, with department, site or "All sites", the last 4 digits of the mobile, and active or switched off. Search by name and a state filter, sent with "Show hosts"; "Load more" and Refresh |
 | Add host | Name, mobile, email, department and site. The site must be chosen, and "All sites" is a choice of its own. If another host has the mobile, the screen names them and offers "Save anyway" |
 | Host | The details, of which only the changed ones are sent; "Replace number", with the new number typed in full; "Switch off" and "Switch on", which ask first |
+| Guards | The first of two tabs, Guards and Devices, which keep each other's filters. All guards by name, with user code, site, the last 4 digits of the mobile, and active or switched off. Search by name or user code and a state filter, sent with "Show guards"; "Load more" and Refresh |
+| Add guard | User code, name, mobile and site, which must be chosen. Then the guard's page shows the temporary PIN, once. If another guard has the mobile, the screen names them and offers "Save anyway" |
+| Guard | Shift, lock and temporary PIN; the details and "Replace number", as for a host; "Reset PIN" and "Backup code", each shown once; "Switch off" and "Switch on". All but a plain change of details or number ask first. A move or switching off warns if no other guard of the site is active |
+| Devices | A row for each guard and phone: site, the first part of the phone's ID, last used, blocked or not. Filters for the guard and blocked or not, sent with "Show devices". "Block phone" asks first; there is no undo |
 | Reports | Two tabs, host approvals and OTP overrides: days, totals by answer or by reason, and the rows with "Open visit". The overrides show the guard's note and whether there is a photo, but not the visitor's name |
 | Audit trail | The events in words, at first the last 7 days, with filters, search, "Load more", Refresh and "Export CSV". "Verify chain" shows how far it is and the first broken event, with Stop and Continue; it pauses after each request for as long as that took, to leave room for the gate |
 
-The filters stay in the address, so reload and Back work; the search text stays in memory only. Nothing refreshes by itself, because that would keep an unattended session open. Days and times follow `DISPLAY_UTC_OFFSET_MINUTES` (default 330, India), whatever the computer is set to; stored times stay UTC. A range covers at most 366 days in the register, and 92 for an export, a report or the audit trail; only a search by full mobile needs none. The host list has no days. See decisions 0014, 0015 and 0016.
+The filters stay in the address, so reload and Back work; the search text stays in memory only. Nothing refreshes by itself, because that would keep an unattended session open. Days and times follow `DISPLAY_UTC_OFFSET_MINUTES` (default 330, India), whatever the computer is set to; stored times stay UTC. A range covers at most 366 days in the register, and 92 for an export, a report or the audit trail; only a search by full mobile needs none. The lists of hosts, guards and devices have no days. Temporary PINs and backup codes are kept in memory only and are gone when the admin leaves the page. See decisions 0014 to 0017.
 
 The admin screens are in English only for now; their texts are in `src/i18n/admin.en.js`.
 
@@ -451,7 +464,8 @@ Phases run in order; frontend wiring for each screen happens alongside the backe
 - 5b-2, dashboard, approval and override reports, audit screen and verification: built (decision 0015). The speed of the verification must be measured again on Azure
 - Force-out by an admin: a small step of its own, later
 - 5c-1, hosts, backend and screens: built (decision 0016)
-- 5c, the rest: guards and their devices (5c-2), then settings (5c-3)
+- 5c-2, guards and their devices, and the session check on every guard request, backend and screens: built (decision 0017)
+- 5c-3, settings: next
 
 **Exit criteria**
 

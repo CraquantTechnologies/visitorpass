@@ -80,7 +80,8 @@ EngineDep = Annotated[Engine, Depends(db_engine)]
 def require_admin(
     claims: Annotated[AccessClaims, Depends(current_claims)], engine: EngineDep
 ) -> AccessClaims:
-    """An admin whose session is still open. Unlike a guard's, it is looked up every time."""
+    """An admin whose session is still open. A guard's is looked up by the service instead,
+    in the same transaction as the action (app.services.guards)."""
     if claims.role != "admin" or claims.scope != "full":
         raise ApiError(FORBIDDEN)
     refusal = check_session(engine, claims)

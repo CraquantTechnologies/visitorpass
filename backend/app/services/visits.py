@@ -20,7 +20,7 @@ from app.services.approvals import (
     audit_link_sent,
     request_approval,
 )
-from app.services.guards import SESSION_ENDED, audit, find_guard, lock_guard
+from app.services.guards import SESSION_ENDED, audit, lock_signed_in_guard, signed_in_guard
 from app.services.hosts import find_host, lock_host
 from app.services.idempotency import find_response, store_response
 from app.services.open_visits import (
@@ -98,7 +98,7 @@ def lookup_visitors(
 ) -> list[VisitorProfile] | Refusal:
     """The profiles stored for a mobile, the most recent visitor first."""
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        user = find_guard(session, claims.user_id)
+        user = signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         mobile = resolve_mobile(session, claims.tenant_id, typed)
@@ -175,7 +175,7 @@ def create_visit(
             raise
     # That transaction is gone, so look up the open visit in a new one.
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        user = find_guard(session, claims.user_id)
+        user = signed_in_guard(session, claims)
         mobile = resolve_mobile(session, claims.tenant_id, new.mobile)
         if user is None or isinstance(mobile, Refusal):
             return already_checked_in(None)
@@ -189,7 +189,7 @@ def _create_visit(
     """Every check comes before the first write, because a refusal commits."""
     now = utcnow()
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        user = lock_guard(session, user_id=claims.user_id)
+        user = lock_signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         # First, because a retry finds its photo and OTP token already used.

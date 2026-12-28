@@ -10,8 +10,14 @@ from sqlalchemy.orm import Session
 from app.db import tenant_session
 from app.errors import Refusal
 from app.models import Gate, Shift, Site, User
-from app.security import utcnow
-from app.services.guards import SESSION_ENDED, audit, find_guard, lock_guard
+from app.security import AccessClaims, utcnow
+from app.services.guards import (
+    SESSION_ENDED,
+    Actor,
+    audit,
+    lock_signed_in_guard,
+    signed_in_guard,
+)
 
 GATE_NOT_FOUND = Refusal(404, "gate_not_found")
 SHIFT_ALREADY_OPEN = Refusal(409, "shift_already_open")
@@ -81,33 +87,35 @@ def close_open_shift(session: Session, user: User, how: str, now: datetime) -> S
     return shift
 
 
-def audit_shift_ended(session: Session, user: User, shift: Shift) -> None:
+def audit_shift_ended(
+    session: Session, user: User, shift: Shift, *, actor: Actor | None = None
+) -> None:
+    """actor is the admin who ended it. Without one it was the guard."""
     audit(
         session,
         user,
         "shift.ended",
+        actor=actor,
         entity=("shift", shift.id),
         gate_id=shift.gate_id,
         ended_how=shift.ended_how,
     )
 
 
-def list_gates(
-    engine: Engine, tenant_id: uuid.UUID, user_id: uuid.UUID
-) -> list[GateInfo] | Refusal:
+def list_gates(engine: Engine, claims: AccessClaims) -> list[GateInfo] | Refusal:
     """The gates start_shift would accept from this guard, by name."""
-    with tenant_session(tenant_id, engine=engine) as session:
-        user = find_guard(session, user_id)
+    with tenant_session(claims.tenant_id, engine=engine) as session:
+        user = signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         gates = session.scalars(_usable_gates(user).order_by(Gate.name, Gate.id))
         return [GateInfo(id=gate.id, name=gate.name) for gate in gates]
 
 
-def guard_status(engine: Engine, tenant_id: uuid.UUID, user_id: uuid.UUID) -> GuardStatus | Refusal:
+def guard_status(engine: Engine, claims: AccessClaims) -> GuardStatus | Refusal:
     """The guard's name and open shift, so an app that was restarted can pick up again."""
-    with tenant_session(tenant_id, engine=engine) as session:
-        user = find_guard(session, user_id)
+    with tenant_session(claims.tenant_id, engine=engine) as session:
+        user = signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         shift = open_shift(session, user)
@@ -126,13 +134,11 @@ def guard_status(engine: Engine, tenant_id: uuid.UUID, user_id: uuid.UUID) -> Gu
         )
 
 
-def start_shift(
-    engine: Engine, tenant_id: uuid.UUID, user_id: uuid.UUID, gate_id: uuid.UUID
-) -> ShiftInfo | Refusal:
+def start_shift(engine: Engine, claims: AccessClaims, gate_id: uuid.UUID) -> ShiftInfo | Refusal:
     """Start a shift. Repeating it for the same gate returns the shift already open."""
     now = utcnow()
-    with tenant_session(tenant_id, engine=engine) as session:
-        user = lock_guard(session, user_id=user_id)
+    with tenant_session(claims.tenant_id, engine=engine) as session:
+        user = lock_signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         gate = session.scalars(_usable_gates(user).where(Gate.id == gate_id)).one_or_none()
@@ -142,17 +148,21 @@ def start_shift(
         if current is not None:
             return _info(current) if current.gate_id == gate.id else SHIFT_ALREADY_OPEN
         shift = Shift(
-            id=uuid.uuid4(), tenant_id=tenant_id, user_id=user.id, gate_id=gate.id, started_at=now
+            id=uuid.uuid4(),
+            tenant_id=user.tenant_id,
+            user_id=user.id,
+            gate_id=gate.id,
+            started_at=now,
         )
         session.add(shift)
         audit(session, user, "shift.started", entity=("shift", shift.id), gate_id=gate.id)
         return _info(shift)
 
 
-def end_shift(engine: Engine, tenant_id: uuid.UUID, user_id: uuid.UUID) -> ShiftInfo | Refusal:
+def end_shift(engine: Engine, claims: AccessClaims) -> ShiftInfo | Refusal:
     now = utcnow()
-    with tenant_session(tenant_id, engine=engine) as session:
-        user = lock_guard(session, user_id=user_id)
+    with tenant_session(claims.tenant_id, engine=engine) as session:
+        user = lock_signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         shift = close_open_shift(session, user, "guard", now)

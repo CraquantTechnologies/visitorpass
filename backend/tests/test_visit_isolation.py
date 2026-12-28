@@ -7,7 +7,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 
 from app.db import tenant_session
-from app.security import AccessClaims, new_access_token
+from app.security import AccessClaims, decode_token, new_access_token
 from app.services import provisioning
 from tests.entry import Entry, outcome
 from tests.helpers import TenantRef, World, add_guard
@@ -247,10 +247,11 @@ def test_the_policy_of_one_tenant_does_not_touch_another(entry: Entry, foreign: 
 
 
 def test_a_guard_id_from_another_tenant_gets_nothing(entry: Entry, tenant_b: TenantRef) -> None:
-    claims = AccessClaims(
-        tenant_id=tenant_b.tenant_id, user_id=entry.world.guard.user_id, role="guard"
-    )
-    entry.token = new_access_token(claims)
+    # With the guard's live session, so that only the other tenant is wrong.
+    claims = decode_token(AccessClaims, entry.token)
+    assert claims is not None and claims.family_id is not None
+    assert entry.lookup().status_code == 200
+    entry.token = new_access_token(claims.model_copy(update={"tenant_id": tenant_b.tenant_id}))
     assert outcome(entry.lookup()) == (401, "session_ended")
     assert outcome(entry.upload()) == (401, "session_ended")
 

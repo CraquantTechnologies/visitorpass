@@ -16,15 +16,17 @@ const posted = (path, name) => async (body, cursor) => {
   return { rows: reply[name], nextCursor: reply.next_cursor };
 };
 
-/** With the filters in the address: only for reports, which take ids, codes and days. */
-const fetched = (path) => async (filters, cursor) => {
+/** With the filters in the address: only where they are ids, codes and days. */
+const fetched = (path, name = 'rows') => async (filters, cursor) => {
   const query = new URLSearchParams({ ...filters, limit: PAGE_SIZE, ...(cursor && { cursor }) });
   const reply = await adminSession.sendSignedIn(`${path}?${query}`);
-  return { rows: reply.rows, nextCursor: reply.next_cursor, counts: reply.counts };
+  return { rows: reply[name], nextCursor: reply.next_cursor, counts: reply.counts };
 };
 
 export const VISITS = posted('/admin/visits/search', 'visits');
 export const HOSTS = posted('/admin/hosts/search', 'hosts');
+export const GUARDS = posted('/admin/users/search', 'guards');
+export const DEVICES = fetched('/admin/devices', 'items');
 export const EVENTS = posted('/admin/audit/search', 'events');
 export const APPROVALS_REPORT = fetched('/admin/reports/approvals');
 export const OVERRIDES_REPORT = fetched('/admin/reports/overrides');

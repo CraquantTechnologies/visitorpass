@@ -28,6 +28,7 @@ export function installFakeApi() {
     issued: [], // every token handed out
     overrides: {}, // path -> () => Response | Error, used once
     offline: false,
+    over: false, // the session was ended from outside, such as by an admin
     otpRequired: false, // the client's OTP policy at check-in
     visitors: [], // profiles the lookup finds
     visits: new Map(), // Idempotency-Key -> { sent, visit }
@@ -98,7 +99,7 @@ export function installFakeApi() {
       return json(issue());
     },
     '/auth/refresh': (body) => {
-      if (api.session?.refresh !== body.refresh_token) {
+      if (api.over || api.session?.refresh !== body.refresh_token) {
         api.session = null;
         return problem(401, 'session_ended');
       }
@@ -347,6 +348,7 @@ export function installFakeApi() {
         return reply;
       }
       if (open[path]) return open[path](body);
+      if (api.over && path !== '/auth/logout') return problem(401, 'session_ended');
       if (!token || token !== api.session?.access) return problem(401, 'not_authenticated');
       if (api.mustChangePin && !allowedBeforePinChange.includes(path)) {
         return problem(403, 'pin_change_required');

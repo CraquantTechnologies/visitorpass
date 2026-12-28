@@ -10,12 +10,25 @@ import { clockAt } from './clock.js';
 import { AdminContext } from './context.js';
 import Dashboard from './dashboard/Dashboard.jsx';
 import { readFilters } from './filters.js';
+import Devices from './guards/Devices.jsx';
+import Guard from './guards/Guard.jsx';
+import Guards from './guards/Guards.jsx';
+import NewGuard from './guards/NewGuard.jsx';
 import Host from './hosts/Host.jsx';
 import Hosts from './hosts/Hosts.jsx';
 import NewHost from './hosts/NewHost.jsx';
 import Reports from './reports/Reports.jsx';
 import { useLoad } from './useLoad.js';
-import { APPROVALS_REPORT, EVENTS, HOSTS, OVERRIDES_REPORT, usePages, VISITS } from './usePages.js';
+import {
+  APPROVALS_REPORT,
+  DEVICES,
+  EVENTS,
+  GUARDS,
+  HOSTS,
+  OVERRIDES_REPORT,
+  usePages,
+  VISITS,
+} from './usePages.js';
 import VisitDetail from './visits/VisitDetail.jsx';
 import Visits from './visits/Visits.jsx';
 
@@ -24,12 +37,13 @@ const MENU = [
   ['dashboard', '/admin'],
   ['visits', '/admin/visits'],
   ['hosts', '/admin/hosts'],
+  ['guards', '/admin/guards'],
   ['reports', '/admin/reports'],
   ['audit', '/admin/audit'],
 ];
 
-// One visit or one host, but not the form for a new host. The first part is its list.
-const ONE_OF_A_LIST = /^(\/admin\/(?:visits|hosts))\/(?!new$)./;
+// One visit, host or guard, but not a form for a new one or the devices. The first part is its list.
+const ONE_OF_A_LIST = /^(\/admin\/(?:visits|hosts|guards))\/(?!(?:new|devices)$)./;
 
 const loadFrame = async () => {
   const [admin, choices] = await Promise.all([
@@ -60,7 +74,7 @@ export default function Frame({ onSignedOut }) {
     </button>
   );
 
-  if (data) return <SignedIn {...data} signOutButton={signOutButton} />;
+  if (data) return <SignedIn {...data} onChoicesChanged={reload} signOutButton={signOutButton} />;
   return (
     <Screen title={t('admin.home.title')} error={error}>
       {error ? (
@@ -75,7 +89,7 @@ export default function Frame({ onSignedOut }) {
   );
 }
 
-function SignedIn({ admin, choices, signOutButton }) {
+function SignedIn({ admin, choices, onChoicesChanged, signOutButton }) {
   const { t } = useLanguage();
   const location = useLocation();
   const navigate = useNavigate();
@@ -89,18 +103,31 @@ function SignedIn({ admin, choices, signOutButton }) {
   const overrides = usePages(OVERRIDES_REPORT);
   const events = usePages(EVENTS);
   const hosts = usePages(HOSTS);
+  const guards = usePages(GUARDS);
+  const devices = usePages(DEVICES);
   const [typed, setTyped] = useState({ search: '', host: null });
   const [typedAudit, setTypedAudit] = useState('');
   const [typedHosts, setTypedHosts] = useState('');
+  const [typedGuards, setTypedGuards] = useState('');
+  // The temporary PIN of a guard who was just added, on its way to their page: { id, pin }.
+  const [newPin, setNewPin] = useState(null);
   const [openedId, setOpenedId] = useState(null);
 
   const filters = readFilters(new URLSearchParams(location.search), choices, context.clock);
 
+  function guardSaved() {
+    guards.forget();
+    devices.forget();
+    // The device filter names the guards.
+    onChoicesChanged();
+  }
+
   function pickSite(site) {
-    // The screen and its other filters stay. A gate belongs to one site, and so does a
-    // visit; an opened host may belong to another one too.
+    // The screen and its other filters stay. A gate and a guard belong to one
+    // site, and so does a visit; an opened host may belong to another one too.
     const params = new URLSearchParams(location.search);
     params.delete('gate');
+    params.delete('guard');
     if (site) params.set('site', site);
     else params.delete('site');
     const pathname = ONE_OF_A_LIST.exec(location.pathname)?.[1] ?? location.pathname;
@@ -168,6 +195,19 @@ function SignedIn({ admin, choices, signOutButton }) {
           />
           <Route path="hosts/:id" element={<OneHost onSaved={hosts.forget} />} />
           <Route
+            path="guards"
+            element={<Guards pages={guards} typed={typedGuards} onTyped={setTypedGuards} />}
+          />
+          <Route path="guards/devices" element={<Devices pages={devices} />} />
+          <Route
+            path="guards/new"
+            element={<NewGuard site={filters.site} onSaved={guardSaved} onPin={setNewPin} />}
+          />
+          <Route
+            path="guards/:id"
+            element={<OneGuard newPin={newPin} onPin={setNewPin} onSaved={guardSaved} />}
+          />
+          <Route
             path="reports"
             element={
               <Navigate
@@ -204,4 +244,9 @@ function OneVisit() {
 function OneHost({ onSaved }) {
   const { id } = useParams();
   return <Host key={id} id={id} onSaved={onSaved} />;
+}
+
+function OneGuard(props) {
+  const { id } = useParams();
+  return <Guard key={id} id={id} {...props} />;
 }
