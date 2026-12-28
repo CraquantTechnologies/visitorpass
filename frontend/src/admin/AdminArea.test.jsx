@@ -1,4 +1,6 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import qrcode from 'qrcode-generator';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -325,6 +327,31 @@ describe('the session', () => {
 });
 
 describe('language and secrets', () => {
+  it('has every menu item in reach on a narrow phone: the menu wraps', async () => {
+    // The test browser has no layout, so this checks the rule. The look needs a real browser.
+    const style = document.createElement('style');
+    style.textContent = readFileSync(resolve(import.meta.dirname, '../styles.css'), 'utf8');
+    document.head.append(style);
+    try {
+      api.admin.resume();
+      openAdmin();
+      await atHome();
+      const menu = screen.getByRole('navigation', { name: 'Menu' });
+      const items = within(menu).getAllByRole('link');
+      expect(items.map((item) => item.textContent)).toEqual([
+        'Dashboard',
+        'Visits',
+        'Hosts',
+        'Reports',
+        'Audit',
+      ]);
+      expect(getComputedStyle(menu)).toMatchObject({ display: 'flex', flexWrap: 'wrap' });
+      for (const item of items) expect(item).toBeVisible();
+    } finally {
+      style.remove();
+    }
+  });
+
   it('is in English even where the guard chose Hindi, and keeps that choice', async () => {
     localStorage.setItem('visitorpass.language', 'hi');
     const { user } = openAdmin();

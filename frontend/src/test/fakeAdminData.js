@@ -19,9 +19,28 @@ export const choices = () => ({
   utc_offset_minutes: 330,
 });
 
+/** A host as the server keeps it. The replies leave out the mobile, but for its last 4 digits. */
+export function fakeHost(id, changes = {}) {
+  return {
+    id,
+    name: 'Asha Rao',
+    department: null,
+    email: null,
+    active: true,
+    site_id: null, // every site
+    mobile: '+919812345678',
+    ...changes,
+  };
+}
+
 export const HOSTS = [
-  { id: 'host-1', name: 'Asha Rao', department: 'Stores', active: true },
-  { id: 'host-2', name: 'Ashok Jain', department: null, active: false },
+  fakeHost('host-1', { department: 'Stores', email: 'asha@example.com' }),
+  fakeHost('host-2', {
+    name: 'Ashok Jain',
+    active: false,
+    site_id: SOUTH,
+    mobile: '+919812340000',
+  }),
 ];
 
 const NOT_REQUIRED = {
@@ -146,7 +165,7 @@ const LINE = [
 export function fakeRegister(admin, { json, problem }) {
   Object.assign(admin, {
     choices: choices(),
-    hosts: HOSTS,
+    hosts: HOSTS.map((host) => ({ ...host })),
     visits: [],
     looks: [], // every audited look: 'visit <id>', 'entry <id>', 'exit <id>' or 'export'
     dashboard: dashboard(),
@@ -218,6 +237,38 @@ export function fakeRegister(admin, { json, problem }) {
           event.actor_name?.toLowerCase().includes(body.search.toLowerCase())),
     );
 
+  const shownHost = ({ mobile, ...host }) => ({ ...host, mobile_last4: mobile?.slice(-4) ?? null });
+
+  /** Indian numbers only, or null. */
+  function normal(typed) {
+    const digits = typed.replace(/\D/g, '').slice(-10);
+    return /^[6-9]\d{9}$/.test(digits) ? `+91${digits}` : null;
+  }
+
+  /** The server's checks of a new number and a new site. Undefined is one that stays. */
+  function refuse({ number, site, confirmed, id }) {
+    if (number === null) return problem(422, 'mobile_invalid');
+    if (site && !admin.choices.sites.some((one) => one.id === site && one.active)) {
+      return problem(404, 'site_not_found');
+    }
+    const other = admin.hosts.find((host) => number && host.mobile === number && host.id !== id);
+    if (!other || confirmed) return null;
+    const details = { host_id: other.id, host_name: other.name, host_active: other.active };
+    return problem(409, 'host_mobile_in_use', details);
+  }
+
+  function oneHost(id, method, body) {
+    const host = admin.hosts.find((one) => one.id === id);
+    if (!host) return problem(404, 'host_not_found');
+    if (method === 'GET') return json(shownHost(host));
+    const { confirm_duplicate, mobile, ...fields } = body;
+    const number = mobile === undefined ? undefined : normal(mobile);
+    const refused = refuse({ number, site: fields.site_id, confirmed: confirm_duplicate, id });
+    if (refused) return refused;
+    Object.assign(host, fields, number && { mobile: number });
+    return json({ changed: [...Object.keys(fields), ...(number ? ['mobile'] : [])] });
+  }
+
   const routes = {
     '/admin/dashboard': () => json(admin.dashboard),
     '/admin/reports/approvals': report(() => admin.asked, 'state', ANSWERS),
@@ -250,11 +301,25 @@ export function fakeRegister(admin, { json, problem }) {
     },
     '/admin/filters': () => json(admin.choices),
     '/admin/hosts/search': (body) => {
-      const found = admin.hosts.filter((host) =>
-        host.name.toLowerCase().includes(body.search.toLowerCase()),
+      const found = admin.hosts.filter(
+        (host) =>
+          host.name.toLowerCase().includes((body.search ?? '').toLowerCase()) &&
+          (!body.site_id || !host.site_id || host.site_id === body.site_id) &&
+          (body.active === undefined || host.active === body.active),
       );
-      const hosts = found.slice(0, body.limit);
-      return json({ hosts, next_cursor: found.length > hosts.length ? hosts.at(-1).id : null });
+      const { rows, next_cursor } = page(found, body);
+      // JSON leaves out what is undefined: only one opened host shows the email.
+      const hosts = rows.map((host) => ({ ...shownHost(host), email: undefined }));
+      return json({ hosts, next_cursor });
+    },
+    '/admin/hosts': (body) => {
+      const { confirm_duplicate, mobile, ...fields } = body;
+      const number = normal(mobile);
+      const refused = refuse({ number, site: fields.site_id, confirmed: confirm_duplicate });
+      if (refused) return refused;
+      const id = `host-new-${admin.hosts.length + 1}`;
+      admin.hosts.push(fakeHost(id, { ...fields, mobile: number }));
+      return json({ id }, 201);
     },
     '/admin/visits/search': (body) => {
       const found = find(body);
@@ -277,8 +342,10 @@ export function fakeRegister(admin, { json, problem }) {
     },
   };
 
-  return (path, body, query) => {
+  return (path, body, query, method) => {
     if (routes[path]) return routes[path](body, query);
+    const [, hostId] = path.match(/^\/admin\/hosts\/([^/]+)$/) ?? [];
+    if (hostId) return oneHost(hostId, method, body);
     const [, id, which] = path.match(/^\/admin\/visits\/([^/]+)(?:\/photo\/(entry|exit))?$/) ?? [];
     if (!id) return null;
     const visit = admin.visits.find((one) => one.visit_id === id);

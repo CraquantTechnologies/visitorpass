@@ -9,6 +9,7 @@ export const APPROVALS = ['none', 'pending', 'approved', 'approved_from', 'rejec
 
 // The answers a report counts: every request has one of these.
 export const ANSWERS = APPROVALS.filter((state) => state !== 'none');
+export const HOST_STATES = ['active', 'off'];
 export const REASONS = ['sms_not_received', 'phone_off_or_no_signal', 'other'];
 
 // The same limits as the backend's (app/routes/admin_visits.py and days.py).
@@ -73,6 +74,15 @@ export function toAddress(filters, clock) {
   for (const [name, value] of Object.entries(others)) if (value) params.set(name, value);
   return params.toString();
 }
+
+/** The filters of the host list, which has no days. */
+export function readHostFilters(params, choices) {
+  const oneOf = pick(params);
+  return { site: oneOf('site', idsOf(choices.sites)), state: oneOf('state', HOST_STATES) };
+}
+
+export const toHostAddress = (filters) =>
+  new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString();
 
 /** The request's body, for the list and for the export. */
 export function toBody(filters, search) {

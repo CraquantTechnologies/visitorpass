@@ -248,8 +248,16 @@ def test_host_search_includes_the_inactive(entry: Entry, register: Register) -> 
     def found(**body: object) -> Any:
         return world.post("/admin/hosts/search", body, register.token).json()
 
+    # The register's filter uses the first four; the rest is for the host screens.
     assert found(search="asha")["hosts"] == [
-        {"id": approval.host_id, "name": "Asha Rao", "department": None, "active": False}
+        {
+            "id": approval.host_id,
+            "name": "Asha Rao",
+            "department": None,
+            "active": False,
+            "site_id": None,
+            "mobile_last4": "5678",
+        }
     ]
     first = found(limit=2)
     second = found(limit=2, cursor=first["next_cursor"])

@@ -312,6 +312,10 @@ export default {
   'error.audit_position_invalid':
     'This check of the audit trail was left for too long. Start it again.',
 
+  // Codes from the admin's hosts
+  'error.site_not_found': 'This site is not available. Choose another site.',
+  'error.host_mobile_in_use': 'Another host already has this mobile number.',
+
   // Found by the app itself
   'error.current_pin_wrong': 'The current PIN is wrong.',
   'error.host_unavailable': 'No link can be sent to this host any more.',

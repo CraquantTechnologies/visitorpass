@@ -8,6 +8,7 @@ from app.routes import (
     admin,
     admin_audit,
     admin_auth,
+    admin_hosts,
     admin_reports,
     admin_visits,
     approvals,
@@ -49,6 +50,7 @@ for module in (
     admin_auth,
     admin,
     admin_visits,
+    admin_hosts,
     admin_reports,
     admin_audit,
 ):

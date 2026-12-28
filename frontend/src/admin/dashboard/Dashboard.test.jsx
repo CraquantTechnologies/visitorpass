@@ -123,6 +123,7 @@ it('the site filter stays on this screen and asks for that site only', async () 
   for (const [name, path] of [
     ['Dashboard', '/admin'],
     ['Visits', '/admin/visits'],
+    ['Hosts', '/admin/hosts'],
     ['Reports', '/admin/reports'],
     ['Audit', '/admin/audit'],
   ]) {

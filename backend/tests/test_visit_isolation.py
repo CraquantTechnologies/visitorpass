@@ -15,7 +15,7 @@ from tests.helpers import TenantRef, World, add_guard
 TABLES = ("hosts", "visitors", "photo_uploads", "visits", "idempotency_keys")
 # The columns the app role may change; everything else is refused.
 UPDATABLE = {
-    "hosts": set(),
+    "hosts": {"name", "mobile", "email", "department", "active", "site_id"},
     "visitors": {"company", "last_visit_at"},
     "photo_uploads": {"used_at"},
     "visits": {
@@ -26,6 +26,8 @@ UPDATABLE = {
     },
     "idempotency_keys": set(),
 }
+# The only columns it may fill on a new host. The other tables take every column.
+HOST_INSERT = {"id", "tenant_id", "name", "mobile", "email", "department", "site_id"}
 
 
 @pytest.fixture
@@ -36,6 +38,16 @@ def filled(entry: Entry) -> Entry:
     )
     assert entry.visit().status_code == 201
     return entry
+
+
+def _granted(world: World, table: str, right: str) -> set[str]:
+    return {
+        column
+        for column in _columns(world, table)
+        if world.rows(
+            "SELECT has_column_privilege('visitorpass_app', :t, :c, :r)", t=table, c=column, r=right
+        )[0][0]
+    }
 
 
 def _columns(world: World, table: str) -> list[str]:
@@ -69,19 +81,15 @@ def test_rls_is_forced_and_grants_are_narrow(filled: Entry, table: str) -> None:
     assert tuple(flags[0]) == (True, True)
     with pytest.raises(ProgrammingError, match="permission denied"):
         world.rows(f"DELETE FROM {table} RETURNING id")  # noqa: S608
-    allowed = {
-        column
-        for column in _columns(world, table)
-        if world.rows(
-            "SELECT has_column_privilege('visitorpass_app', :t, :c, 'UPDATE')", t=table, c=column
-        )[0][0]
-    }
-    assert allowed == UPDATABLE[table]
+    assert _granted(world, table, "UPDATE") == UPDATABLE[table]
+    may_insert = HOST_INSERT if table == "hosts" else set(_columns(world, table))
+    assert _granted(world, table, "INSERT") == may_insert
 
 
-@pytest.mark.parametrize("table", [t for t in TABLES if t != "hosts"])
+@pytest.mark.parametrize("table", TABLES)
 def test_cannot_insert_for_another_tenant(filled: Entry, tenant_b: TenantRef, table: str) -> None:
-    columns = [c for c in _columns(filled.world, table) if c not in ("id", "tenant_id")]
+    granted = _granted(filled.world, table, "INSERT")
+    columns = [c for c in _columns(filled.world, table) if c in granted - {"id", "tenant_id"}]
     names = ", ".join(columns)
     with pytest.raises(ProgrammingError, match="row-level security"):
         filled.world.rows(
@@ -91,12 +99,80 @@ def test_cannot_insert_for_another_tenant(filled: Entry, tenant_b: TenantRef, ta
         )
 
 
-def test_app_role_cannot_add_hosts(entry: Entry) -> None:
-    with pytest.raises(ProgrammingError, match="permission denied"):
-        entry.world.rows(
-            "INSERT INTO hosts (tenant_id, name) VALUES (:t, 'x') RETURNING id",
-            t=entry.world.tenant_id,
+def test_app_role_writes_only_the_granted_host_columns(world: World) -> None:
+    host_id = world.rows(
+        "INSERT INTO hosts (id, tenant_id, name, mobile, email, department, site_id) VALUES "
+        "(gen_random_uuid(), :t, 'Asha', '+919812345678', 'a@example.com', 'Stores', NULL) "
+        "RETURNING id",
+        t=world.tenant_id,
+    )[0].id
+    world.rows(
+        "UPDATE hosts SET name = 'Bina', mobile = '+919812345679', email = NULL, "
+        "department = NULL, active = false, site_id = :s WHERE id = :id RETURNING id",
+        s=world.site_id,
+        id=host_id,
+    )
+    before = world.rows("SELECT * FROM hosts")
+    row = before[0]
+    assert (row.name, row.mobile) == ("Bina", "+919812345679")
+    assert (row.email, row.department) == (None, None)
+    assert (row.active, row.site_id) == (False, world.site_id)
+
+    for sql in (
+        "INSERT INTO hosts (tenant_id, name, active) VALUES (:t, 'x', true) RETURNING id",
+        "INSERT INTO hosts (tenant_id, name, created_at) VALUES (:t, 'x', now()) RETURNING id",
+        "UPDATE hosts SET id = gen_random_uuid() WHERE tenant_id = :t RETURNING id",
+        "UPDATE hosts SET tenant_id = tenant_id WHERE tenant_id = :t RETURNING id",
+        "UPDATE hosts SET created_at = now() WHERE tenant_id = :t RETURNING id",
+        "DELETE FROM hosts WHERE tenant_id = :t RETURNING id",
+    ):
+        with pytest.raises(ProgrammingError, match="permission denied"):
+            world.rows(sql, t=world.tenant_id)
+    assert world.rows("SELECT * FROM hosts") == before
+
+
+def test_app_role_cannot_write_another_clients_hosts(world: World, tenant_b: TenantRef) -> None:
+    theirs = "SELECT id, tenant_id, name, active FROM hosts"
+    with tenant_session(tenant_b.tenant_id, engine=world.owner_engine) as session:
+        session.execute(
+            text("INSERT INTO hosts (tenant_id, name) VALUES (:b, 'Theirs')"),
+            {"b": tenant_b.tenant_id},
         )
+        before = session.execute(text(theirs)).all()
+    with pytest.raises(ProgrammingError, match="row-level security"):
+        world.rows(
+            "INSERT INTO hosts (tenant_id, name) VALUES (:b, 'x') RETURNING id",
+            b=tenant_b.tenant_id,
+        )
+    changed = world.rows(
+        "UPDATE hosts SET name = 'Taken', active = false WHERE id = :id RETURNING id",
+        id=before[0].id,
+    )
+    assert changed == []
+    # Without a client nothing at all can be written.
+    with pytest.raises(ProgrammingError, match="row-level security"):
+        with world.app_engine.begin() as conn:
+            conn.execute(
+                text("INSERT INTO hosts (tenant_id, name) VALUES (:t, 'x')"),
+                {"t": world.tenant_id},
+            )
+    with tenant_session(tenant_b.tenant_id, engine=world.owner_engine) as session:
+        assert session.execute(text(theirs)).all() == before
+
+
+def test_the_host_policies_of_the_app_role_check_the_client(world: World) -> None:
+    rows = world.rows(
+        "SELECT policyname, permissive, cmd, roles::text AS roles, qual, with_check "
+        "FROM pg_policies WHERE tablename = 'hosts' ORDER BY policyname"
+    )
+    assert [(r.policyname, r.permissive, r.cmd, r.roles) for r in rows] == [
+        ("hosts_app_insert", "RESTRICTIVE", "INSERT", "{visitorpass_app}"),
+        ("hosts_app_update", "RESTRICTIVE", "UPDATE", "{visitorpass_app}"),
+        ("hosts_tenant_isolation", "PERMISSIVE", "ALL", "{public}"),
+    ]
+    rule = rows[2].with_check
+    assert "app.tenant_id" in rule
+    assert [(r.qual, r.with_check) for r in rows] == [(None, rule), (rule, rule), (rule, rule)]
 
 
 def test_every_reference_starts_with_the_tenant(entry: Entry) -> None:

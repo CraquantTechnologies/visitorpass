@@ -81,6 +81,8 @@ sent keeps its time.
 A host is at every site unless `create-host` gets `--site SITE_ID`. `create-host` also takes
 `--email`. `update-host` changes `--name`, `--mobile`, `--email`, `--department`, `--active` and
 `--site` (or `--all-sites`). Disabling a host or changing the mobile stops the links already sent.
+The admin screens now also manage hosts, see "Admin hosts" below. Unlike them, `vp` does not check
+whether the site is active or whether another host has the same mobile.
 
 Uploaded photos are kept in `backend/var/photos`, which git ignores; change it with `PHOTO_DIR`.
 
@@ -114,6 +116,25 @@ the admin screens and in the CSV (default 330, India). Stored times stay in UTC.
 
 The endpoints are under `/api/v1/admin` (see the API docs). The reasons are in
 `docs/decisions/0014-admin-visitor-register.md`.
+
+## Admin hosts
+
+After pulling this slice, run `make migrate` once: it applies migration 0008, which lets the API add and
+change hosts, but not delete them. Without it, the list works and saving fails.
+
+Under Hosts, an admin lists and searches the client's hosts, adds one, changes the details, replaces the
+mobile number, and switches a host off or on. The screens show only the last 4 digits of a mobile. If
+another host already has the number, the screen asks before saving. Every change is written to the audit
+trail, without names, mobiles or emails.
+
+Endpoints, under `/api/v1` (details in the API docs):
+
+- `POST /admin/hosts/search`: the list; the search text is in the body
+- `GET /admin/hosts/{id}`: one host
+- `POST /admin/hosts`: add a host
+- `PATCH /admin/hosts/{id}`: change a host, or switch it off or on
+
+The reasons are in `docs/decisions/0016-admin-hosts.md`.
 
 ## Admin dashboard, reports and audit trail
 

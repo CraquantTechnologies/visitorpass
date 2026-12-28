@@ -131,6 +131,11 @@ class World:
         response: httpx.Response = self.client.post(f"/api/v1{path}", json=body, headers=headers)
         return response
 
+    def patch(self, path: str, body: Any, token: str | None = None) -> httpx.Response:
+        headers = bearer(token) if token else {}
+        response: httpx.Response = self.client.patch(f"/api/v1{path}", json=body, headers=headers)
+        return response
+
     def get(self, path: str, token: str | None = None) -> httpx.Response:
         headers = bearer(token) if token else {}
         response: httpx.Response = self.client.get(f"/api/v1{path}", headers=headers)
