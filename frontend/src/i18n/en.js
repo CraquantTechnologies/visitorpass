@@ -315,6 +315,11 @@ export default {
   // Codes from the admin's hosts
   'error.site_not_found': 'This site is not available. Choose another site.',
   'error.host_mobile_in_use': 'Another host already has this mobile number.',
+  // Codes from the admin's guards.
+  'error.user_code_in_use':
+    'This user code is already used. Choose another one, or look for the guard in the list: your last try may have been saved.',
+  'error.guard_mobile_in_use': 'Another guard already has this mobile number.',
+  'error.last_active_guard': 'No other guard of this site is active.',
 
   // Found by the app itself
   'error.current_pin_wrong': 'The current PIN is wrong.',

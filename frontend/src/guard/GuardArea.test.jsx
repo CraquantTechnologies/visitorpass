@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { button, enterPin, heading, openApp, signIn, tapPin } from '../test/app.jsx';
@@ -10,6 +10,7 @@ import {
   networkFailure,
   problem,
   REFRESH_KEY,
+  SHIFT,
 } from '../test/fakeApi.js';
 
 const alertText = (text) =>
@@ -340,6 +341,91 @@ describe('session', () => {
     await user.click(button('Main gate'));
     await heading('You are on shift');
     expect(api.count('/auth/refresh')).toBe(1);
+  });
+});
+
+describe('a session that was ended from outside, such as by an admin', () => {
+  const screens = {
+    'the start of the app': { title: null },
+    'the gates': { title: 'Pick your gate', press: ['Main gate'] },
+    'the PIN change': { title: 'Change your PIN', pin: true, press: [] },
+    'who is inside': { shift: true, press: ['Who is inside'] },
+    'the requests to hosts': { shift: true, press: ['Waiting for host'] },
+    'a new visitor': { shift: true, press: ['New visitor'], mobile: true },
+    'a check-out': { shift: true, press: ['Check out'], mobile: true },
+  };
+
+  it.each(Object.entries(screens))('%s goes to the sign-in, once', async (_, at) => {
+    api.resume();
+    api.mustChangePin = Boolean(at.pin);
+    if (at.shift) api.shift = SHIFT;
+    if (at.title === null) api.over = true;
+    const { user } = openApp();
+    if (at.title !== null) {
+      await heading(at.title ?? 'You are on shift');
+      api.over = true;
+      for (const pin of at.pin ? [GUARD.pin, '135790', '135790'] : []) {
+        await tapPin(user, pin);
+        await user.click(screen.getByRole('button', { name: /^(Next|Save new PIN)$/ }));
+      }
+      for (const name of at.press) await user.click(button(name));
+      if (at.mobile) {
+        await user.type(await screen.findByLabelText('Mobile number'), '9876501234');
+        await user.click(button('Continue'));
+      }
+    }
+    await heading('Guard sign-in');
+    await alertText('Your session has ended. Please sign in again.');
+    expect(localStorage.getItem(REFRESH_KEY)).toBeNull();
+
+    // Nothing goes on asking, neither by itself nor when the guard comes back to the app.
+    const calls = api.calls.length;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(api.calls).toHaveLength(calls);
+  });
+
+  it('a list that refreshes itself stops, and the guard can sign in again', async () => {
+    api.resume();
+    api.shift = SHIFT;
+    const { user } = openApp();
+    await heading('You are on shift');
+    await user.click(button('Who is inside'));
+    await screen.findByText('Inside now: 0');
+    api.over = true;
+    // Coming back to the app asks for the list again.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      fireEvent.click(button('Refresh'));
+      await act(() => vi.advanceTimersByTimeAsync(100));
+    } finally {
+      vi.useRealTimers();
+    }
+    await heading('Guard sign-in');
+    api.over = false;
+    api.shift = null;
+    await signIn(user);
+    await heading('Pick your gate');
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
+  });
+
+  it('signing out then needs no second try', async () => {
+    api.resume();
+    api.shift = SHIFT;
+    const { user } = openApp();
+    await heading('You are on shift');
+    api.over = true;
+    await user.click(button('End shift and sign out'));
+    await heading('Guard sign-in');
+    expect(screen.getByRole('alert')).toBeEmptyDOMElement();
   });
 });
 

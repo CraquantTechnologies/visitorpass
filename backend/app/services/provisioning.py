@@ -1,12 +1,13 @@
 """Creating tenants, sites, gates and users, and issuing temporary PINs and backup codes.
 
 Shared by app.cli (owner role, actor system) and the admin endpoints (app role, actor admin).
-The app role has no INSERT on tenants, gates or users, so creating those works only as owner.
+The app role has no INSERT on tenants and gates, so creating those works only as owner. It may add
+guards, but through app.services.admin_guards.
 """
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import Engine, select, update
 from sqlalchemy.orm import Session
@@ -140,6 +141,19 @@ def reset_pin(
         return pin
 
 
+def revoke_backup_codes(session: Session, user_id: uuid.UUID, now: datetime) -> None:
+    """Cancel the guard's unused backup code, if any."""
+    session.execute(
+        update(BackupCode)
+        .where(
+            BackupCode.user_id == user_id,
+            BackupCode.used_at.is_(None),
+            BackupCode.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+
+
 def issue_backup_code(
     engine: Engine, tenant_id: uuid.UUID, user_id: uuid.UUID, actor: Actor
 ) -> str | Refusal:
@@ -149,15 +163,7 @@ def issue_backup_code(
         user = lock_guard(session, user_id=user_id)
         if user is None:
             return USER_NOT_FOUND
-        session.execute(
-            update(BackupCode)
-            .where(
-                BackupCode.user_id == user.id,
-                BackupCode.used_at.is_(None),
-                BackupCode.revoked_at.is_(None),
-            )
-            .values(revoked_at=now)
-        )
+        revoke_backup_codes(session, user.id, now)
         code = new_backup_code()
         row = BackupCode(
             id=uuid.uuid4(),

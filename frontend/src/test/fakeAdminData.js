@@ -15,7 +15,6 @@ export const choices = () => ({
     { id: 'gate-n1', name: 'Main gate', active: true, site_id: NORTH },
     { id: 'gate-s1', name: 'Dock gate', active: false, site_id: SOUTH },
   ],
-  users: [{ id: 'user-g1', name: 'Ravi', role: 'guard', active: true }],
   utc_offset_minutes: 330,
 });
 
@@ -42,6 +41,45 @@ export const HOSTS = [
     mobile: '+919812340000',
   }),
 ];
+
+/** A guard as the server keeps it. shift, locked and mustChange are for the guard's own page. */
+export function fakeGuard(id, changes = {}) {
+  return {
+    id,
+    user_code: id,
+    name: 'Ravi',
+    active: true,
+    site_id: NORTH,
+    mobile: '+919876512345',
+    must_change_pin: false,
+    locked_until: null,
+    shift: null,
+    ...changes,
+  };
+}
+
+export const GUARDS = [
+  fakeGuard('user-g1', { user_code: 'ravi' }),
+  fakeGuard('user-g2', { user_code: 'sunita-1', name: 'Sunita', mobile: '+919876500000' }),
+  fakeGuard('user-g3', {
+    user_code: 'imran',
+    name: 'Imran',
+    active: false,
+    site_id: SOUTH,
+    mobile: '+919876511111',
+  }),
+];
+
+/** A guard on a phone. The API adds the guard's name, code and site. */
+export const fakeDevice = (id, userId, phone, changes = {}) => ({
+  id,
+  device_uid: `${phone}-0000-4000-8000-000000000000`,
+  user_id: userId,
+  created_at: '2026-12-20T04:30:00Z',
+  last_seen_at: '2026-12-28T03:30:00Z',
+  revoked_at: null,
+  ...changes,
+});
 
 const NOT_REQUIRED = {
   status: 'not_required',
@@ -166,6 +204,9 @@ export function fakeRegister(admin, { json, problem }) {
   Object.assign(admin, {
     choices: choices(),
     hosts: HOSTS.map((host) => ({ ...host })),
+    guards: GUARDS.map((guard) => ({ ...guard })),
+    devices: [], // fakeDevice()s
+    codesMade: [], // every temporary PIN and backup code
     visits: [],
     looks: [], // every audited look: 'visit <id>', 'entry <id>', 'exit <id>' or 'export'
     dashboard: dashboard(),
@@ -269,7 +310,130 @@ export function fakeRegister(admin, { json, problem }) {
     return json({ changed: [...Object.keys(fields), ...(number ? ['mobile'] : [])] });
   }
 
+  // Guards and their devices
+
+  const shownGuard = ({ id, user_code, name, active, site_id, mobile }) => ({
+    ...{ id, user_code, name, active, site_id },
+    mobile_last4: mobile.slice(-4),
+  });
+  const isLast = (guard) =>
+    guard.active &&
+    !admin.guards.some(
+      (one) => one !== guard && one.active && one.site_id === guard.site_id,
+    );
+  const newCode = (code) => {
+    admin.codesMade.push(code);
+    return code;
+  };
+  const newPin = () => newCode(String(700100 + admin.codesMade.length));
+
+  function refuseNumber(mobile, confirmed, id) {
+    const number = normal(mobile);
+    if (!number) return problem(422, 'mobile_invalid');
+    const other = admin.guards.find((guard) => guard.mobile === number && guard.id !== id);
+    if (!other || confirmed) return null;
+    const details = { user_id: other.id, user_name: other.name, user_active: other.active };
+    return problem(409, 'guard_mobile_in_use', details);
+  }
+  const isOpenSite = (id) => admin.choices.sites.some((site) => site.id === id && site.active);
+
+  function addGuard({ confirm_duplicate, ...body }) {
+    const code = body.user_code.toLowerCase();
+    if (!isOpenSite(body.site_id)) return problem(404, 'site_not_found');
+    if (admin.guards.some((guard) => guard.user_code === code)) {
+      return problem(409, 'user_code_in_use');
+    }
+    const refused = refuseNumber(body.mobile, confirm_duplicate);
+    if (refused) return refused;
+    const id = `user-new-${admin.guards.length + 1}`;
+    const mobile = normal(body.mobile);
+    admin.guards.push(fakeGuard(id, { ...body, user_code: code, mobile, must_change_pin: true }));
+    return json({ id, temporary_pin: newPin() }, 201);
+  }
+
+  // The same order of checks as the server: the site, the last guard, the number.
+  function changeGuard(guard, { confirm_duplicate, confirm_last_guard, mobile, ...fields }) {
+    const moves = fields.site_id !== undefined && fields.site_id !== guard.site_id;
+    if (moves && !isOpenSite(fields.site_id)) return problem(404, 'site_not_found');
+    if (moves && isLast(guard) && !confirm_last_guard) return problem(409, 'last_active_guard');
+    const refused = mobile !== undefined && refuseNumber(mobile, confirm_duplicate, guard.id);
+    if (refused) return refused;
+    Object.assign(guard, fields, mobile !== undefined && { mobile: normal(mobile) });
+    if (moves) guard.shift = null;
+    return json({ changed: [...Object.keys(fields), ...(mobile !== undefined ? ['mobile'] : [])] });
+  }
+
+  const nothing = () => new Response(null, { status: 204 });
+  const guardActions = {
+    disable: (guard, body) => {
+      if (isLast(guard) && !body?.confirm_last_guard) return problem(409, 'last_active_guard');
+      Object.assign(guard, { active: false, shift: null });
+      return nothing();
+    },
+    enable: (guard) => {
+      guard.active = true;
+      return nothing();
+    },
+    'reset-pin': (guard) => {
+      Object.assign(guard, { must_change_pin: true, locked_until: null });
+      return json({ temporary_pin: newPin() });
+    },
+    'backup-code': () => json({ backup_code: newCode(`K7M2-9QXD-${admin.codesMade.length}F`) }),
+  };
+
+  function oneGuard(id, action, method, body) {
+    const guard = admin.guards.find((one) => one.id === id);
+    if (!guard) return problem(404, 'user_not_found');
+    if (action) return guardActions[action](guard, body);
+    if (method === 'PATCH') return changeGuard(guard, body);
+    const { must_change_pin, locked_until, shift } = guard;
+    const more = { must_change_pin, locked_until, shift, last_active_at_site: isLast(guard) };
+    return json({ ...shownGuard(guard), ...more });
+  }
+
+  function listDevices(_, query) {
+    const { user_id: user, site_id: site, revoked, ...where } = Object.fromEntries(query);
+    const lines = admin.devices
+      .map((device) => {
+        const { user_code, name: user_name, site_id } = admin.guards.find(
+          (guard) => guard.id === device.user_id,
+        );
+        return { ...device, user_code, user_name, site_id };
+      })
+      .filter(
+        (device) =>
+          (!user || device.user_id === user) &&
+          (!site || device.site_id === site) &&
+          (!revoked || String(device.revoked_at !== null) === revoked),
+      );
+    const { rows: items, next_cursor } = page(lines, where);
+    return json({ items, next_cursor });
+  }
+
+  /** The whole phone, for every guard. */
+  function blockPhone(id) {
+    const phone = admin.devices.find((device) => device.id === id)?.device_uid;
+    if (!phone) return problem(404, 'device_not_found');
+    for (const device of admin.devices) {
+      if (device.device_uid === phone) device.revoked_at ??= '2026-12-28T04:30:00Z';
+    }
+    return nothing();
+  }
+
   const routes = {
+    '/admin/users/search': (body) => {
+      const search = (body.search ?? '').toLowerCase();
+      const found = admin.guards.filter(
+        (guard) =>
+          `${guard.name}\n${guard.user_code}`.toLowerCase().includes(search) &&
+          (!body.site_id || guard.site_id === body.site_id) &&
+          (body.active === undefined || guard.active === body.active),
+      );
+      const { rows, next_cursor } = page(found, body);
+      return json({ guards: rows.map(shownGuard), next_cursor });
+    },
+    '/admin/users': addGuard,
+    '/admin/devices': listDevices,
     '/admin/dashboard': () => json(admin.dashboard),
     '/admin/reports/approvals': report(() => admin.asked, 'state', ANSWERS),
     '/admin/reports/overrides': report(() => admin.overridden, 'reason', REASONS),
@@ -299,7 +463,11 @@ export function fakeRegister(admin, { json, problem }) {
         position: done ? null : `position-${end}`,
       });
     },
-    '/admin/filters': () => json(admin.choices),
+    '/admin/filters': () => {
+      const users = admin.guards.map(({ id, name, active }) => ({ id, name, role: 'guard', active }));
+      const boss = { id: 'user-boss', name: 'Asha Rao', role: 'admin', active: true };
+      return json({ ...admin.choices, users: [boss, ...users] });
+    },
     '/admin/hosts/search': (body) => {
       const found = admin.hosts.filter(
         (host) =>
@@ -346,6 +514,11 @@ export function fakeRegister(admin, { json, problem }) {
     if (routes[path]) return routes[path](body, query);
     const [, hostId] = path.match(/^\/admin\/hosts\/([^/]+)$/) ?? [];
     if (hostId) return oneHost(hostId, method, body);
+    const [, userId, action] =
+      path.match(/^\/admin\/users\/([^/]+)(?:\/([a-z-]+))?$/) ?? [];
+    if (userId) return oneGuard(userId, action, method, body);
+    const [, deviceId] = path.match(/^\/admin\/devices\/([^/]+)\/revoke$/) ?? [];
+    if (deviceId) return blockPhone(deviceId);
     const [, id, which] = path.match(/^\/admin\/visits\/([^/]+)(?:\/photo\/(entry|exit))?$/) ?? [];
     if (!id) return null;
     const visit = admin.visits.find((one) => one.visit_id === id);

@@ -41,7 +41,7 @@ cd frontend && npm run build      # production build, written to frontend/dist
 `make dev` runs both. To use two terminals instead, run `make db dev-backend` in one and
 `make dev-frontend` in the other. Vite passes `/api` on to the backend at `127.0.0.1:8000`, so
 the browser sees one origin and CORS is not needed. Open http://localhost:5173/guard and sign in
-as a guard made with the commands below.
+as a guard made on the admin screens or with the commands below.
 
 While working on the frontend, `cd frontend && npx vitest` reruns the tests on every change.
 
@@ -83,6 +83,10 @@ A host is at every site unless `create-host` gets `--site SITE_ID`. `create-host
 `--site` (or `--all-sites`). Disabling a host or changing the mobile stops the links already sent.
 The admin screens now also manage hosts, see "Admin hosts" below. Unlike them, `vp` does not check
 whether the site is active or whether another host has the same mobile.
+
+Guards can be added on the admin screens instead, see "Admin guards and devices" below. `create-user`,
+`reset-pin` and `issue-backup-code` still work. Sites, gates, admins and settings are made and changed
+only with `vp`.
 
 Uploaded photos are kept in `backend/var/photos`, which git ignores; change it with `PHOTO_DIR`.
 
@@ -135,6 +139,34 @@ Endpoints, under `/api/v1` (details in the API docs):
 - `PATCH /admin/hosts/{id}`: change a host, or switch it off or on
 
 The reasons are in `docs/decisions/0016-admin-hosts.md`.
+
+## Admin guards and devices
+
+After pulling this slice, run `make migrate` once: it applies migration 0009, which lets the API add and
+change guards, but never admins. Without it, the lists work, but adding or changing a guard fails.
+
+To add a guard, open Guards, then "Add guard", and enter a user code, name, mobile and site. The guard's
+page then shows a temporary PIN. Hand it over at once: it is shown only once and is gone when you leave
+the page. The guard signs in with it and an OTP, and must choose a new PIN. If the PIN is lost, "Reset PIN"
+gives another.
+
+On the guard's page an admin also changes the details or the site, replaces the mobile number, makes a
+backup code, and switches the guard off or on. Switching off or moving a guard signs them out and ends
+their open shift at once. The Devices tab lists the phones guards signed in on; "Block phone" blocks one for
+every guard, and there is no undo. Every change is written to the audit trail, without names or mobiles.
+
+Endpoints, under `/api/v1` (details in the API docs):
+
+- `POST /admin/users/search`: the guards; the search text is in the body
+- `GET /admin/users/{id}`: one guard
+- `POST /admin/users`: add a guard; the reply holds the temporary PIN
+- `PATCH /admin/users/{id}`: change the name, mobile or site
+- `POST /admin/users/{id}/disable` and `/enable`: switch a guard off or on
+- `POST /admin/users/{id}/reset-pin` and `/backup-code`: a new temporary PIN, or a backup code
+- `GET /admin/devices`: the phones; filters for guard, site and blocked or not
+- `POST /admin/devices/{id}/revoke`: block a phone
+
+The reasons are in `docs/decisions/0017-admin-guards-and-devices.md`.
 
 ## Admin dashboard, reports and audit trail
 

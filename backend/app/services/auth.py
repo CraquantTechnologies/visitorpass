@@ -36,15 +36,16 @@ from app.services.guards import (
     audit,
     clear_failures,
     count_failure,
+    family_end,
     is_locked,
     lock_guard,
+    lock_signed_in_guard,
     tenant_is_active,
 )
 from app.services.otp import OtpMessage, check_otp, issue_otp
 from app.services.sessions import (
     TokenPair,
     access_token_for,
-    family_end,
     revoke_family,
     revoke_user_sessions,
     start_session,
@@ -245,7 +246,7 @@ def verify_login(
 
 
 def logout(engine: Engine, claims: AccessClaims) -> None:
-    """End the session and the open shift. Safe to repeat."""
+    """End the session and the open shift. Safe to repeat, so a session that is over is no error."""
     now = utcnow()
     with tenant_session(claims.tenant_id, engine=engine) as session:
         user = lock_guard(session, user_id=claims.user_id)
@@ -266,10 +267,10 @@ def change_pin(
     """Replace the PIN and return an access token without the pin_change restriction."""
     now = utcnow()
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        user = lock_guard(session, user_id=claims.user_id)
-        if user is None or user.status != "active":
+        user = lock_signed_in_guard(session, claims)
+        if user is None:
             return SESSION_ENDED
-        # This hands out a new access token, so unlike other calls it needs a live session.
+        # The new access token ends with the session.
         ends_at = family_end(session, user.id, claims.family_id, now)
         if ends_at is None or claims.family_id is None:
             return SESSION_ENDED

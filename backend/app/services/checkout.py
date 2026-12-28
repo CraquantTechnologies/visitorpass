@@ -15,7 +15,7 @@ from app.mobile import MobileError, matches_mobile
 from app.models import Host, Shift, User, Visit, Visitor
 from app.providers.photos import PhotoStore
 from app.security import AccessClaims, utcnow
-from app.services.guards import SESSION_ENDED, audit, find_guard, lock_guard
+from app.services.guards import SESSION_ENDED, audit, lock_signed_in_guard, signed_in_guard
 from app.services.idempotency import find_response, store_response
 from app.services.open_visits import inside, lock_visitor, open_visits, resolve_open_mobile
 from app.services.photos import PHOTO_INVALID, usable_photo
@@ -88,7 +88,7 @@ def lookup(
 ) -> list[ConfirmCard] | Refusal:
     """The open visits of a mobile at the guard's site, the newest first."""
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        user = find_guard(session, claims.user_id)
+        user = signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         # Before the OTP question, so nobody is asked for an OTP when there is nothing to close.
@@ -120,7 +120,7 @@ def view_photo(
 ) -> bytes | Refusal:
     """The entry photo of an open visit at the guard's site. Every view is audited."""
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        user = find_guard(session, claims.user_id)
+        user = signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         path = session.scalar(
@@ -146,7 +146,7 @@ def on_site(
 ) -> OnSitePage | Refusal:
     """Who is inside the guard's site, the newest first."""
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        user = find_guard(session, claims.user_id)
+        user = signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         total = session.scalar(
@@ -234,7 +234,7 @@ def _begin(
     session: Session, claims: AccessClaims, key: str, request_hash: bytes, now: datetime
 ) -> tuple[User, Shift] | ClosedVisit | Refusal:
     """The guard and shift, or the answer already given for this key."""
-    user = lock_guard(session, user_id=claims.user_id)
+    user = lock_signed_in_guard(session, claims)
     if user is None:
         return SESSION_ENDED
     stored = find_response(session, user, key, request_hash, now)

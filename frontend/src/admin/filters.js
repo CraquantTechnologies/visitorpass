@@ -10,6 +10,7 @@ export const APPROVALS = ['none', 'pending', 'approved', 'approved_from', 'rejec
 // The answers a report counts: every request has one of these.
 export const ANSWERS = APPROVALS.filter((state) => state !== 'none');
 export const HOST_STATES = ['active', 'off'];
+export const PHONE_STATES = ['open', 'blocked'];
 export const REASONS = ['sms_not_received', 'phone_off_or_no_signal', 'other'];
 
 // The same limits as the backend's (app/routes/admin_visits.py and days.py).
@@ -81,6 +82,18 @@ export function readHostFilters(params, choices) {
   return { site: oneOf('site', idsOf(choices.sites)), state: oneOf('state', HOST_STATES) };
 }
 
+/** Of the guards and of their devices. Both tabs keep the filters of the other one. */
+export function readGuardFilters(params, choices) {
+  const oneOf = pick(params);
+  const guards = choices.users.filter(({ role }) => role === 'guard');
+  return {
+    ...readHostFilters(params, choices),
+    guard: oneOf('guard', idsOf(guards)),
+    phones: oneOf('phones', PHONE_STATES),
+  };
+}
+
+/** For the filters without days. */
 export const toHostAddress = (filters) =>
   new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString();
 

@@ -11,9 +11,9 @@ router = APIRouter(tags=["guard"], dependencies=[Depends(no_store)])
 
 @router.get("/me")
 def me(claims: Guard, engine: EngineDep) -> shifts.GuardStatus:
-    return unwrap(shifts.guard_status(engine, claims.tenant_id, claims.user_id))
+    return unwrap(shifts.guard_status(engine, claims))
 
 
 @router.get("/gates")
 def gates(claims: Guard, engine: EngineDep) -> list[shifts.GateInfo]:
-    return unwrap(shifts.list_gates(engine, claims.tenant_id, claims.user_id))
+    return unwrap(shifts.list_gates(engine, claims))

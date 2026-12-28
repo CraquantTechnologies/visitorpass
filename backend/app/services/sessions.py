@@ -31,6 +31,7 @@ from app.services.guards import (
     DEVICE_REVOKED,
     SESSION_ENDED,
     audit,
+    family_end,
     lock_guard,
     tenant_is_active,
 )
@@ -110,22 +111,6 @@ def revoke_family(session: Session, family_id: uuid.UUID, now: datetime) -> None
         update(AuthSession)
         .where(AuthSession.family_id == family_id, AuthSession.revoked_at.is_(None))
         .values(revoked_at=now)
-    )
-
-
-def family_end(
-    session: Session, user_id: uuid.UUID, family_id: uuid.UUID | None, now: datetime
-) -> datetime | None:
-    """When the user's session ends, or None if it is revoked or already over."""
-    return session.scalar(
-        select(AuthSession.expires_at)
-        .where(
-            AuthSession.family_id == family_id,
-            AuthSession.user_id == user_id,
-            AuthSession.revoked_at.is_(None),
-            AuthSession.expires_at > now,
-        )
-        .limit(1)
     )
 
 

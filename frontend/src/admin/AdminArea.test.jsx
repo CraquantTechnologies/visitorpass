@@ -342,6 +342,7 @@ describe('language and secrets', () => {
         'Dashboard',
         'Visits',
         'Hosts',
+        'Guards',
         'Reports',
         'Audit',
       ]);

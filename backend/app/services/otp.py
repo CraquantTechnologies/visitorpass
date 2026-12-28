@@ -96,7 +96,10 @@ class OtpFailure:
 def check_otp(
     session: Session, user: User, device_uid: uuid.UUID, code: str, now: datetime
 ) -> OtpFailure | None:
-    """Check a guard's newest challenge and use it up. The caller holds the user row's lock."""
+    """Check a guard's newest challenge and use it up. The caller holds the user row's lock.
+
+    An OTP that went to a mobile the guard no longer has counts as expired.
+    """
     challenge = session.scalars(
         select(OtpChallenge)
         .where(
@@ -107,6 +110,8 @@ def check_otp(
         .order_by(OtpChallenge.created_at.desc())
         .limit(1)
     ).first()
+    if challenge is not None and challenge.mobile != user.mobile:
+        return OtpFailure("expired", challenge.id, challenge.attempts)
     return check_challenge(challenge, code, now)
 
 

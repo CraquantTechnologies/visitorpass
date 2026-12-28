@@ -38,6 +38,7 @@ export const ACTIONS = [
   'host.updated',
   'host.disabled',
   'user.created',
+  'user.updated',
   'user.enabled',
   'user.disabled',
   'tenant.created',

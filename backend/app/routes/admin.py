@@ -1,4 +1,7 @@
-"""Admin actions on guards and their devices. Signing in is in app.routes.admin_auth."""
+"""An admin's PIN resets, backup codes and guard devices.
+
+The guards themselves are in app.routes.admin_guards, signing in is in app.routes.admin_auth.
+"""
 
 import uuid
 from typing import Annotated
@@ -54,8 +57,19 @@ def list_devices(
     engine: EngineDep,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     cursor: uuid.UUID | None = None,
+    user_id: uuid.UUID | None = None,
+    site_id: uuid.UUID | None = None,
+    revoked: bool | None = None,
 ) -> DevicePage:
-    items, next_cursor = devices.list_devices(engine, claims.tenant_id, limit=limit, cursor=cursor)
+    items, next_cursor = devices.list_devices(
+        engine,
+        claims.tenant_id,
+        limit=limit,
+        cursor=cursor,
+        user_id=user_id,
+        site_id=site_id,
+        revoked=revoked,
+    )
     return DevicePage(items=items, next_cursor=next_cursor)
 
 

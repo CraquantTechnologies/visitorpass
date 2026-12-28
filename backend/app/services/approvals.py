@@ -22,7 +22,13 @@ from app.models import ApprovalLink, Gate, Host, Site, User, Visit, VisitApprova
 from app.security import AccessClaims, new_link_token, token_hash, utcnow
 from app.services.audit import append_event
 from app.services.checkout import VISIT_NOT_FOUND, VISIT_NOT_OPEN
-from app.services.guards import SESSION_ENDED, SYSTEM, Actor, find_guard, lock_guard
+from app.services.guards import (
+    SESSION_ENDED,
+    SYSTEM,
+    Actor,
+    lock_signed_in_guard,
+    signed_in_guard,
+)
 from app.services.hosts import find_host, lock_host
 from app.services.idempotency import find_response, store_response
 from app.services.tenant_settings import load_settings
@@ -288,7 +294,7 @@ def resend_link(
 ) -> tuple[ResentLink, LinkMessage | None] | Refusal:
     """Send a new link and stop the old one. Also after the request expired."""
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        user = lock_guard(session, user_id=claims.user_id)
+        user = lock_signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         stored = find_response(session, user, key, request_hash, utcnow())
@@ -424,7 +430,7 @@ def approval_status(
 ) -> ApprovalStatus | Refusal:
     now = utcnow()
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        user = find_guard(session, claims.user_id)
+        user = signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         if _site_visit(session, user, visit_id) is None:
@@ -453,7 +459,7 @@ def list_approvals(
     """The requests in one state for visitors still inside the guard's site, newest first."""
     now = utcnow()
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        user = find_guard(session, claims.user_id)
+        user = signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         # Also for visitors who have left, so that their requests do not stay open for ever.

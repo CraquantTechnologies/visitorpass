@@ -18,7 +18,7 @@ from app.mobile import normalise_mobile
 from app.models import ApprovalLink, Host, Site
 from app.security import AccessClaims, utcnow
 from app.services.audit import append_event
-from app.services.guards import SESSION_ENDED, SYSTEM, Actor, find_guard
+from app.services.guards import SESSION_ENDED, SYSTEM, Actor, signed_in_guard
 from app.services.tenant_settings import load_settings
 
 # Namespace for pg_advisory_xact_lock.
@@ -130,9 +130,14 @@ def clean_email(value: str) -> str | None:
     return email
 
 
-def _check_site(session: Session, site_id: uuid.UUID) -> None:
+def site_is_active(session: Session, site_id: uuid.UUID) -> bool:
+    """False also for a site of another client."""
     query = select(Site.id).where(Site.id == site_id, Site.status == "active")
-    if session.scalar(query) is None:
+    return session.scalar(query) is not None
+
+
+def _check_site(session: Session, site_id: uuid.UUID) -> None:
+    if not site_is_active(session, site_id):
         raise HostRefused(SITE_NOT_FOUND)
 
 
@@ -305,7 +310,7 @@ def list_hosts(
 ) -> HostPage | Refusal:
     """The active hosts of the guard's site, by name."""
     with tenant_session(claims.tenant_id, engine=engine) as session:
-        user = find_guard(session, claims.user_id)
+        user = signed_in_guard(session, claims)
         if user is None:
             return SESSION_ENDED
         query = select(Host).where(

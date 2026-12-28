@@ -61,7 +61,7 @@ ALLOWED_PAYLOAD_KEYS: dict[str, PayloadKind] = {
     "shift_id": "id",
     "gate_id": "id",
     "device_id": "id",
-    # the site a host was moved from and to
+    # the site a host or guard was moved from and to
     "old_site_id": "id",
     "new_site_id": "id",
     # codes
@@ -74,7 +74,7 @@ ALLOWED_PAYLOAD_KEYS: dict[str, PayloadKind] = {
     "ended_how": "code",
     "setting": "code",
     "result": "code",
-    # which field of a host changed; the name, mobile and email themselves are never stored
+    # which field of a host or guard changed; the name, mobile and email themselves are never stored
     "field": "code",
     # which photo of a visit was looked at: entry or exit
     "photo": "code",

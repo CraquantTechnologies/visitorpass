@@ -1,13 +1,11 @@
-import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import Screen from '../../guard/Screen.jsx';
 import { useLanguage } from '../../i18n/context.js';
-import Choice from '../Choice.jsx';
 import { useAdmin } from '../context.js';
-import Field from '../Field.jsx';
-import { HOST_STATES, readHostFilters, toHostAddress } from '../filters.js';
+import { readHostFilters, toHostAddress } from '../filters.js';
 import { ListStatus, MoreButton, RefreshButton, RowTable } from '../ListParts.jsx';
+import SearchFilters from '../SearchFilters.jsx';
 import { useFiltered } from '../usePages.js';
 import { lastDigits, stateOf } from './hosts.js';
 
@@ -46,7 +44,8 @@ export default function Hosts({ pages, typed, onTyped }) {
       <p>
         <Link to={{ pathname: '/admin/hosts/new', search: address }}>{t('admin.hosts.add')}</Link>
       </p>
-      <HostFilters
+      <SearchFilters
+        kind="hosts"
         key={`${toHostAddress(filters)} ${typed}`}
         state={filters.state}
         typed={typed}
@@ -60,49 +59,6 @@ export default function Hosts({ pages, typed, onTyped }) {
       {shown.list && <Rows hosts={shown.list.rows} />}
       <MoreButton shown={shown} />
     </Screen>
-  );
-}
-
-/** Nothing is searched while the admin is still choosing. */
-function HostFilters({ state, typed, onApply, onClear }) {
-  const { t } = useLanguage();
-  const [draft, setDraft] = useState(state);
-  const [search, setSearch] = useState(typed);
-  return (
-    <form
-      className="filters"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onApply(draft, search.trim());
-      }}
-    >
-      <Field
-        label={t('admin.filters.search')}
-        maxLength={100}
-        autoComplete="off"
-        aria-describedby="host-search-hint"
-        value={search}
-        onChange={setSearch}
-      />
-      <p id="host-search-hint" className="hint">
-        {t('admin.hosts.searchHint')}
-      </p>
-      <Choice
-        label={t('admin.hosts.state')}
-        any={t('admin.hosts.all')}
-        value={draft}
-        onChange={setDraft}
-        options={HOST_STATES.map((name) => [name, t(`admin.hosts.${name}`)])}
-      />
-      <div className="actions">
-        <button type="submit" className="primary">
-          {t('admin.hosts.show')}
-        </button>
-        <button type="button" onClick={onClear}>
-          {t('admin.filters.clear')}
-        </button>
-      </div>
-    </form>
   );
 }
 
