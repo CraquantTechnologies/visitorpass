@@ -1,4 +1,7 @@
-"""Leaving a site: lookup, photo, check-out, force-out and the on-site list (decision 0011)."""
+"""Leaving a site: lookup, photo, check-out, force-out and the on-site list (decision 0011).
+
+All of it is for guards, but for force_out_by_admin.
+"""
 
 import uuid
 from dataclasses import dataclass, field
@@ -15,6 +18,7 @@ from app.mobile import MobileError, matches_mobile
 from app.models import Host, Shift, User, Visit, Visitor
 from app.providers.photos import PhotoStore
 from app.security import AccessClaims, utcnow
+from app.services.admin_audit import audit_by_admin
 from app.services.guards import SESSION_ENDED, audit, lock_signed_in_guard, signed_in_guard
 from app.services.idempotency import find_response, store_response
 from app.services.open_visits import inside, lock_visitor, open_visits, resolve_open_mobile
@@ -29,6 +33,7 @@ VISIT_NOT_FOUND = Refusal(404, "visit_not_found")
 PHOTO_NOT_FOUND = Refusal(404, "photo_not_found")
 VISIT_NOT_OPEN = Refusal(409, "visit_not_open")
 PHOTO_REQUIRED = Refusal(409, "photo_required")
+NOTE_REQUIRED = Refusal(422, "note_required")
 
 
 @dataclass(frozen=True)
@@ -63,8 +68,9 @@ class ClosedVisit:
     id: uuid.UUID
     status: str
     check_out_at: datetime
-    check_out_gate_id: uuid.UUID
-    check_out_shift_id: uuid.UUID
+    # Empty after an admin's force-out: nobody stood at a gate.
+    check_out_gate_id: uuid.UUID | None
+    check_out_shift_id: uuid.UUID | None
     check_out_method: str
     otp_status_out: str | None
 
@@ -169,23 +175,28 @@ def on_site(
 def _close(
     session: Session,
     user: User,
-    shift: Shift,
+    shift: Shift | None,
     visit_id: uuid.UUID,
     now: datetime,
     *,
     method: str,
     **values: Any,
 ) -> ClosedVisit | Refusal:
-    """The one way a visit ends: only if it is still open, so only one request can do it."""
+    """The one way a visit ends: only if it is still open, so only one request can do it.
+
+    A guard closes visits of their own site, on their shift. An admin has neither.
+    """
+    here = [] if user.role == "admin" else [Visit.site_id == user.site_id]
+    gate_id, shift_id = (None, None) if shift is None else (shift.gate_id, shift.id)
     closed = session.execute(
         update(Visit)
-        .where(Visit.id == visit_id, Visit.site_id == user.site_id, Visit.status == "checked_in")
+        .where(Visit.id == visit_id, Visit.status == "checked_in", *here)
         .values(
             status="checked_out",
             check_out_at=now,
             check_out_by=user.id,
-            check_out_gate_id=shift.gate_id,
-            check_out_shift_id=shift.id,
+            check_out_gate_id=gate_id,
+            check_out_shift_id=shift_id,
             check_out_method=method,
             **values,
         )
@@ -198,8 +209,8 @@ def _close(
         id=visit_id,
         status="checked_out",
         check_out_at=now,
-        check_out_gate_id=shift.gate_id,
-        check_out_shift_id=shift.id,
+        check_out_gate_id=gate_id,
+        check_out_shift_id=shift_id,
         check_out_method=method,
         otp_status_out=values.get("otp_status_out"),
     )
@@ -358,4 +369,63 @@ def force_out(
         if isinstance(closed, Refusal):
             return closed
         _finish(session, user, closed, "visit.force_out", key, request_hash, reason_code=reason)
+        return closed
+
+
+def force_out_by_admin(
+    engine: Engine,
+    claims: AccessClaims,
+    visit_id: uuid.UUID,
+    *,
+    key: str,
+    request_hash: bytes,
+    reason: ForceOutReason,
+    note: str | None,
+) -> ClosedVisit | Refusal:
+    """Close a visit at any site of the client, also one that is switched off.
+
+    It always needs a note: the admin was not at the gate.
+    """
+    if not note:
+        return NOTE_REQUIRED
+    now = utcnow()
+    with tenant_session(claims.tenant_id, engine=engine) as session:
+        # Held until the end, so the same request sent twice runs one after the other.
+        user = session.scalars(
+            select(User).where(User.id == claims.user_id, User.role == "admin").with_for_update()
+        ).one()
+        stored = find_response(session, user, key, request_hash, now)
+        if isinstance(stored, Refusal):
+            return stored
+        if stored is not None:
+            return _closed_visit.validate_python(stored)
+        site_id = session.scalar(select(Visit.site_id).where(Visit.id == visit_id))
+        if site_id is None:
+            return VISIT_NOT_FOUND
+        closed = _close(
+            session,
+            user,
+            None,
+            visit_id,
+            now,
+            method="force_out",
+            force_out_reason=reason,
+            force_out_note=note,
+        )
+        if isinstance(closed, Refusal):
+            return closed
+        response = _closed_visit.dump_python(closed, mode="json")
+        store_response(session, user, key, request_hash, response, now)
+        session.flush()
+        audit_by_admin(
+            session,
+            claims,
+            "visit.force_out",
+            ("visit", visit_id),
+            site_id,
+            status_from="checked_in",
+            status_to=closed.status,
+            check_out_method=closed.check_out_method,
+            reason_code=reason,
+        )
         return closed

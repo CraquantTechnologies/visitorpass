@@ -150,6 +150,7 @@ function Line({ visit, to, linkRef, onOpen }) {
         'status',
         <>
           <span className={`status ${visit.status}`}>{t(`admin.status.${visit.status}`)}</span>
+          {visit.closed_by_admin && <small>{t('admin.visits.byAdmin')}</small>}
           {visit.overridden && <small>{t('admin.visits.overridden')}</small>}
         </>,
       )}

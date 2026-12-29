@@ -23,6 +23,7 @@ def test_the_detail_has_the_full_mobile_and_is_audited(entry: Entry, register: R
     assert (detail["id_type"], detail["id_last4"]) == ("pan", "391K")
     assert (detail["purpose"], detail["consent_version"]) == ("Quarterly service", "v1")
     assert (detail["entry_guard"], detail["exit_guard"]) == ("Test Guard", None)
+    assert (detail["closed_by_admin"], detail["closing_admin"]) == (False, None)
     assert detail["otp_entry"]["status"] == "not_required"
     assert (detail["otp_exit"], detail["approval"], detail["has_exit_photo"]) == (None, None, False)
 
@@ -120,6 +121,7 @@ def test_force_out(entry: Entry, register: Register) -> None:
     assert detail["status"] == "forced_out"
     assert (detail["force_out_reason"], detail["force_out_note"]) == ("other", "Left by the back")
     assert detail["otp_exit"] is None
+    assert (detail["exit_guard"], detail["closing_admin"]) == ("Test Guard", None)
 
 
 def test_timeline(entry: Entry, register: Register) -> None:

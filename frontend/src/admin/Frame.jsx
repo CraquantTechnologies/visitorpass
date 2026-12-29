@@ -186,7 +186,7 @@ function SignedIn({ admin, choices, onChoicesChanged, signOutButton }) {
               />
             }
           />
-          <Route path="visits/:id" element={<OneVisit />} />
+          <Route path="visits/:id" element={<OneVisit onClosed={register.forget} />} />
           <Route
             path="hosts"
             element={<Hosts pages={hosts} typed={typedHosts} onTyped={setTypedHosts} />}
@@ -239,9 +239,9 @@ function SignedIn({ admin, choices, onChoicesChanged, signOutButton }) {
 }
 
 /** A new screen for every visit, so nothing of the last one stays. */
-function OneVisit() {
+function OneVisit({ onClosed }) {
   const { id } = useParams();
-  return <VisitDetail key={id} id={id} />;
+  return <VisitDetail key={id} id={id} onClosed={onClosed} />;
 }
 
 function OneHost({ onSaved }) {

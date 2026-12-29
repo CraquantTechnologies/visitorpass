@@ -87,6 +87,19 @@ describe('the list', () => {
     expect(container.innerHTML).not.toContain('98765');
   });
 
+  it('marks a visitor who was forced out by an admin, not by a guard', async () => {
+    const out = { status: 'forced_out', check_out_at: '2026-12-28T04:00:00Z' };
+    Object.assign(api.admin.visits[0], out, { closed_by_admin: true });
+    Object.assign(api.admin.visits[1], out);
+    await openRegister();
+    const status = lines().map(
+      (line) => line.querySelector('[data-label="Status"]').textContent,
+    );
+    expect(status[0]).toBe('Forced outby admin');
+    expect(status[1]).not.toContain('by admin');
+    expect(within(lines()[0]).getByText('by admin').tagName).toBe('SMALL');
+  });
+
   it('labels every value for the cards on a phone', async () => {
     await openRegister();
     const columns = screen.getAllByRole('columnheader').map((cell) => cell.textContent);

@@ -83,7 +83,7 @@ Also stored: `shifts` (guard, gate, start, end, how it ended: `guard`, `logout`,
 - Approval: kept in `visit_approvals`, not on the visit: `state` (`pending`, `approved`, `approved_from`, `rejected`, `expired`), `approve_from`, `note` (rejection only), `decided_at`, `expires_at`. A visit without such a record has the state `none`. The visit's own `approval_method` is `host_link` if a host was asked, otherwise `none`; its `guard_…` values are reserved for a guard's approval, which is not built
 - Verification: `otp_status_in` and `otp_status_out`, each one of `verified`, `overridden`, `failed`, `not_required`; `otp_verified_at`, `otp_override_reason`, `otp_override_note` for the entry, and `otp_out_verified_at`, `otp_out_override_reason`, `otp_out_override_note` for the exit
 - Evidence: `photo_path` in blob storage, `photo_out_path` (only after an override at check-out), `id_type` and `id_last4` (both nullable), `consent_version`, `consent_at`
-- Movement: `check_in_at`, `check_out_at`, `check_out_by`, `check_out_gate_id`, `check_out_shift_id`, `check_out_method` (`mobile_lookup`, `force_out`), `force_out_reason` (`left_unseen`, `otp_not_possible`, `duplicate_entry`, `other`), `force_out_note` (required for `other`)
+- Movement: `check_in_at`, `check_out_at`, `check_out_by`, `check_out_gate_id`, `check_out_shift_id`, `check_out_method` (`mobile_lookup`, `force_out`), `force_out_reason` (`left_unseen`, `otp_not_possible`, `duplicate_entry`, `other`), `force_out_note` (required for `other`, and always from an admin). An admin's force-out has no exit gate or shift (decision 0019)
 
 **Indexes**
 
@@ -208,7 +208,7 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | Check-out | `POST /checkout/lookup` | guard | the confirm cards of a mobile's open visits at the guard's site; needs an `otp_token` where OTP at check-out is on |
 | Check-out | `GET /visits/{id}/photo` | guard | the entry photo for the card; open visits at the guard's own site only (audited) |
 | Check-out | `POST /visits/{id}/check-out` | guard | close the visit, with the visitor's mobile, the `otp_token` where required, and a new photo after an override; needs an open shift |
-| Check-out | `POST /visits/{id}/force-out` | guard, admin | close with a reason code, and a note for `other`; no OTP. The admin's part comes with admin sign-in |
+| Check-out | `POST /visits/{id}/force-out` | guard | close with a reason code, and a note for `other`; no OTP |
 | Host link | `POST /approval-link/view`, `POST /approval-link/decide` | host (no login) | view the request; approve, approve from a time, or reject with a note. The token is in the body, never in the URL; one decision per link |
 | Admin | `GET /admin/dashboard` | admin | today's six numbers and the check-ins of each hour, for all sites or one |
 | Admin | `GET /admin/reports/approvals`, `GET /admin/reports/overrides` | admin | counts by state or by reason code over at most 92 days, for all sites or one, with the rows behind them. Cursor pages |
@@ -220,7 +220,8 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | Admin | `POST /admin/visits/search` | admin | the register, newest first: filters and search in the body, because the search can be a name or a mobile and access logs print URLs. Only the last 4 digits of the mobile. Cursor pages |
 | Admin | `GET /admin/visits/{id}` | admin | one visit with the full mobile, approval, overrides and timeline (audited) |
 | Admin | `GET /admin/visits/{id}/photo/entry`, `/exit` | admin | the photo itself, as JPEG (audited) |
-| Admin | `POST /admin/visits/export` | admin | the visits of the same filters as CSV, with full mobiles (audited). 422 `export_too_large` above 50,000 rows, 429 `export_busy` while two others run |
+| Admin | `POST /admin/visits/{id}/force-out` | admin | close an open visit at any site of the client, also a switched-off one, with a reason code and always a note; takes an `Idempotency-Key` (audited). 422 `note_required`, 409 `visit_not_open`, 404 `visit_not_found` (decision 0019) |
+| Admin | `POST /admin/visits/export` | admin | the visits of the same filters as CSV, with full mobiles (audited). The last column, "Closed by admin", names the admin who forced the visitor out. 422 `export_too_large` above 50,000 rows, 429 `export_busy` while two others run |
 | Admin | `POST /admin/users/search` | admin | the client's guards by name, those switched off too: search by name or user code, optional site and active state. Only the last 4 digits of the mobile. Cursor pages. Admins are never found by this or the next five |
 | Admin | `GET /admin/users/{id}` | admin | one guard: the open shift, a lock, a temporary PIN not yet changed, and whether they are the last active guard of the site |
 | Admin | `POST /admin/users` | admin | add a guard (audited); returns the temporary PIN, shown once. 409 `user_code_in_use`; 409 `guard_mobile_in_use` with the other guard's ID, name and active state, until sent with `confirm_duplicate`; 404 `site_not_found` for an inactive or foreign site |
@@ -260,7 +261,7 @@ A FastAPI service under `/api/v1`. The tenant and role always come from the sign
 | Approve with a method and note (not built) | yes | no | no | no |
 | Approve now, approve from a later time, or reject | no | no | yes | no |
 | Cancel a visit (not built) | yes | yes | no | no |
-| Force a visit out, with a reason | yes | yes | no | no |
+| Force a visit out, with a reason | yes, at own site and on shift | yes, at any site, always with a note | no | no |
 | OTP override, where OTP is required | yes | no | no | no |
 | Start and end a shift | yes | only end one, by switching off or moving the guard, or blocking the phone | no | no |
 | Register, reports, audit log, exports | no | yes | no | no |
@@ -391,8 +392,8 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Enter your code | The app's 6-digit code, or a recovery code |
 | Frame | Around every screen after sign-in: name, client, menu, site filter and sign-out. The menu is Dashboard, Visits, Hosts, Guards, Reports, Audit and Settings, and wraps on a phone. Warns when 3 or fewer recovery codes are left. The site filter stays on the current screen, but an open visit, host or guard goes back to its list |
 | Dashboard | The first screen, at `/admin`: visits today, inside now, check-outs today, forced out today, waiting for a host and without OTP today, then the check-ins of each hour as bars with their numbers. Visits, inside now, waiting for a host and without OTP link to the rows behind them. Check-outs and forced-outs have no link, because the register filters by check-in time. A Refresh button only |
-| Visits | The register, at first the last 7 days: cards on a phone, a table on a wide screen. Filters for days, site, gate, status, visitor type, host's answer and host; search by name, company, last 4 digits or full mobile. "Load more", Refresh and "Export CSV" |
-| Visit | Full mobile, entry, exit, overrides, the host's answer with every link sent, and the timeline. Photos load only on "Show entry photo" or "Show exit photo" |
+| Visits | The register, at first the last 7 days: cards on a phone, a table on a wide screen. Filters for days, site, gate, status, visitor type, host's answer and host; search by name, company, last 4 digits or full mobile. "Load more", Refresh and "Export CSV". A visit that an admin forced out is marked "by admin" |
+| Visit | Full mobile, entry, exit, overrides, the host's answer with every link sent, and the timeline. Photos load only on "Show entry photo" or "Show exit photo". An open visit has "Force out": a form with the visitor's name and check-in time, a warning, a reason and a required note. Afterwards the page shows which admin closed the visit, the reason and the note |
 | Hosts | All hosts by name, with department, site or "All sites", the last 4 digits of the mobile, and active or switched off. Search by name and a state filter, sent with "Show hosts"; "Load more" and Refresh |
 | Add host | Name, mobile, email, department and site. The site must be chosen, and "All sites" is a choice of its own. If another host has the mobile, the screen names them and offers "Save anyway" |
 | Host | The details, of which only the changed ones are sent; "Replace number", with the new number typed in full; "Switch off" and "Switch on", which ask first |
@@ -404,7 +405,7 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Audit trail | The events in words, at first the last 7 days, with filters, search, "Load more", Refresh and "Export CSV". "Verify chain" shows how far it is and the first broken event, with Stop and Continue; it pauses after each request for as long as that took, to leave room for the gate |
 | Settings | OTP, mobile numbers and times, each with its value, default and limits, and the time offset, shown only. They apply to all sites, whatever the site filter says. "Save changes" sends only what was edited. Turning an OTP on or off, removing a country code and another default code ask first, with what follows. If somebody else changed a setting meanwhile, the screen shows the new value and keeps the other edits |
 
-The filters stay in the address, so reload and Back work; the search text stays in memory only. Nothing refreshes by itself, because that would keep an unattended session open. Days and times follow `DISPLAY_UTC_OFFSET_MINUTES` (default 330, India), whatever the computer is set to; stored times stay UTC. A range covers at most 366 days in the register, and 92 for an export, a report or the audit trail; only a search by full mobile needs none. The lists of hosts, guards and devices have no days. Temporary PINs and backup codes are kept in memory only and are gone when the admin leaves the page. See decisions 0014 to 0018.
+The filters stay in the address, so reload and Back work; the search text stays in memory only. Nothing refreshes by itself, because that would keep an unattended session open. Days and times follow `DISPLAY_UTC_OFFSET_MINUTES` (default 330, India), whatever the computer is set to; stored times stay UTC. A range covers at most 366 days in the register, and 92 for an export, a report or the audit trail; only a search by full mobile needs none. The lists of hosts, guards and devices have no days. Temporary PINs and backup codes are kept in memory only and are gone when the admin leaves the page. See decisions 0014 to 0019.
 
 The admin screens are in English only for now; their texts are in `src/i18n/admin.en.js`.
 
@@ -465,10 +466,10 @@ Phases run in order; frontend wiring for each screen happens alongside the backe
 - 5a, admin sign-in, backend and screens: built (decision 0013)
 - 5b-1, visitor register, visit detail, photos and CSV export: built, and its performance measured with 300,000 visits (decision 0014)
 - 5b-2, dashboard, approval and override reports, audit screen and verification: built (decision 0015). The speed of the verification must be measured again on Azure
-- Force-out by an admin: a small step of its own, later
 - 5c-1, hosts, backend and screens: built (decision 0016)
 - 5c-2, guards and their devices, and the session check on every guard request, backend and screens: built (decision 0017)
 - 5c-3, client settings, backend and screen: built (decision 0018). Not built: "override allowed", and audit retention with its nightly purge
+- 5d, force-out by an admin, backend and screen: built (decision 0019)
 
 **Exit criteria**
 

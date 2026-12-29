@@ -156,6 +156,7 @@ export default {
   'admin.visits.status': 'Status',
   'admin.visits.checkIn': 'Check-in',
   'admin.visits.checkOut': 'Check-out',
+  'admin.visits.byAdmin': 'by admin',
   'admin.visits.overridden': 'Without OTP',
 
   'admin.hosts.title': 'Hosts',
@@ -357,6 +358,12 @@ export default {
   'admin.visit.otp': 'OTP',
   'admin.visit.overrideReason': 'Why without OTP',
   'admin.visit.overrideNote': 'Note on the OTP',
+  'admin.visit.closedByAdmin': 'Closed by admin',
+  'admin.force.ask': 'Force out {name}, who checked in on {time}?',
+  'admin.force.warning':
+    'There is no undo. A visitor who is really still inside is no longer on the guards’ list.',
+  'admin.force.noteLength': '{count} of at most {most} characters.',
+  'admin.force.done': 'The visit is closed.',
   'admin.visit.forceReason': 'Why forced out',
   'admin.visit.forceNote': 'Note on the force-out',
   'admin.visit.asked': 'Asked',
@@ -500,6 +507,12 @@ export default {
   'admin.error.setting_changed':
     'Somebody else changed a setting in the meantime. Nothing of yours was saved.',
   'admin.error.setting_invalid': 'A value cannot be used. Nothing was saved.',
+  'admin.error.force_out_invalid':
+    'This was not accepted. Choose a reason, and use at most 500 characters for the note.',
+  'admin.error.idempotency_key_expired':
+    'This force-out was first sent more than a day ago. The visit was loaded again: see whether it is closed.',
+  'admin.error.idempotency_key_reused':
+    'This force-out was sent before with other details. The visit was loaded again: see whether it is closed.',
   'admin.error.photo_not_found': 'This photo could not be found.',
   'admin.error.invalid_credentials': 'Wrong company code, login or password.',
   'admin.error.account_locked': 'Too many wrong tries. This account is locked for 15 minutes.',

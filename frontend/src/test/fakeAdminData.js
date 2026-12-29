@@ -112,6 +112,7 @@ export const adminVisit = (id, changes = {}) => ({
   check_in_at: '2026-12-28T04:30:00Z',
   check_out_at: null,
   overridden: false,
+  closed_by_admin: false,
   mobile: '+919876501234',
   purpose: 'Quarterly service',
   id_type: null,
@@ -120,6 +121,7 @@ export const adminVisit = (id, changes = {}) => ({
   consent_at: '2026-12-28T04:29:00Z',
   entry_guard: 'Ravi',
   exit_guard: null,
+  closing_admin: null,
   exit_gate_name: null,
   otp_entry: NOT_REQUIRED,
   otp_exit: null,
@@ -206,6 +208,7 @@ const LINE = [
   'check_in_at',
   'check_out_at',
   'overridden',
+  'closed_by_admin',
 ];
 
 /** The signed-in admin's part of the fake API. admin.visits holds adminVisit()s, the newest first. */
@@ -218,6 +221,7 @@ export function fakeRegister(admin, { json, problem }) {
     devices: [], // fakeDevice()s
     codesMade: [], // every temporary PIN and backup code
     visits: [],
+    forcedOut: new Map(), // Idempotency-Key -> { sent, reply }
     looks: [], // every audited look: 'visit <id>', 'entry <id>', 'exit <id>' or 'export'
     dashboard: dashboard(),
     asked: [], // askedLine()s, the newest first
@@ -289,6 +293,33 @@ export function fakeRegister(admin, { json, problem }) {
     );
 
   const shownHost = ({ mobile, ...host }) => ({ ...host, mobile_last4: mobile?.slice(-4) ?? null });
+
+  /** Closes an open visit once for each key, as the server does it. */
+  function forceOut(id, body, headers) {
+    const key = headers['Idempotency-Key'];
+    if (!key) return problem(422, 'validation_error');
+    if (!body.note?.trim()) return problem(422, 'note_required');
+    if (body.note.length > 500) return problem(422, 'validation_error');
+    const sent = JSON.stringify([id, body]);
+    const known = admin.forcedOut.get(key);
+    if (known) {
+      return known.sent === sent ? json(known.reply) : problem(409, 'idempotency_key_reused');
+    }
+    const visit = admin.visits.find((one) => one.visit_id === id);
+    if (!visit) return problem(404, 'visit_not_found');
+    if (visit.status !== 'inside') return problem(409, 'visit_not_open');
+    Object.assign(visit, {
+      status: 'forced_out',
+      check_out_at: '2026-12-28T12:00:00Z',
+      closed_by_admin: true,
+      closing_admin: 'Asha Rao',
+      force_out_reason: body.reason_code,
+      force_out_note: body.note,
+    });
+    const reply = { id, status: 'checked_out', check_out_method: 'force_out' };
+    admin.forcedOut.set(key, { sent, reply });
+    return json(reply);
+  }
 
   /** Why the server refuses a value, or undefined. */
   function badValue({ default: sample, minimum, maximum }, value) {
@@ -557,7 +588,9 @@ export function fakeRegister(admin, { json, problem }) {
     },
   };
 
-  return (path, body, query, method) => {
+  return (path, body, query, method, headers) => {
+    const [, closing] = path.match(/^\/admin\/visits\/([^/]+)\/force-out$/) ?? [];
+    if (closing) return forceOut(closing, body, headers);
     if (path === '/admin/settings') {
       if (method === 'PATCH') return changeSettings(body);
       const { utc_offset_minutes: display_utc_offset_minutes } = admin.choices;

@@ -30,7 +30,7 @@ export function fakeAdminApi({ newToken, json, problem }) {
     },
     /** A session as if the admin had signed in earlier in this tab. */
     resume: () => sessionStorage.setItem(ADMIN_REFRESH_KEY, issue().refresh_token),
-    reply: (path, body, token, query, method) => {
+    reply: (path, body, token, query, method, headers) => {
       if (open[path]) return open[path](body);
       if (steps[path]) {
         if (body.pending_token !== admin.pending?.token) {
@@ -39,7 +39,7 @@ export function fakeAdminApi({ newToken, json, problem }) {
         return steps[path](body);
       }
       if (!token || token !== admin.session?.access) return problem(401, 'not_authenticated');
-      return signedIn[path]?.() ?? register(path, body, query, method);
+      return signedIn[path]?.() ?? register(path, body, query, method, headers);
     },
   };
 
