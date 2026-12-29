@@ -26,6 +26,10 @@ Phase 1 is a guard-operated digital visitor register for factories and offices, 
 
 QR scan and e-pass, pre-registration, self-service kiosk, emergency SOS and muster, blacklist, message outbox, host app, push notifications, two-level approval, strict (host-only) approval, induction quiz, offline mode. The scope was frozen on 21 December 2026; later changes go through a written change request.
 
+**Accepted change requests**
+
+- 30 December 2026: a light and dark theme with design tokens (slice L1, decision 0020)
+
 **Sizing assumptions (to confirm with the first client)**
 
 | Item | Assumption |
@@ -47,7 +51,7 @@ All three front doors call the same API with a signed token; the host page uses 
 
 - Backend: Python, FastAPI, Pydantic, SQLAlchemy with Alembic migrations
 - Database: PostgreSQL with row-level security
-- Frontend: React 18 and Vite, installable as a web app (PWA)
+- Frontend: React 18 and Vite, installable as a web app (PWA). All colours, radius, spacing and font stacks are CSS variables in `frontend/src/theme/tokens.css` (decision 0020)
 - Auth: JWT access tokens with refresh rotation; PIN hashed with argon2
 - Scheduled work: nightly retention purge and audit-chain verification, as a Container Apps job
 - Hosting: Azure India region (Container Apps, Static Web Apps, PostgreSQL Flexible Server, Blob Storage, Key Vault)
@@ -357,6 +361,7 @@ The React 18 and Vite frontend is kept. The Node and Express backend in the prot
 | Admin audit | Extend the existing screen: filters, visit timeline, CSV export, integrity verify |
 | Settings | Built: OTP at check-in and check-out, allowed country codes, guard session length, approval expiry. Not built: override allowed, retention days, language, grievance email, override reasons. SMS provider and keys are internal to Craquant, not tenant-editable |
 | Language | English and Hindi switch; rewrite `hi.js` in modern Hinglish (the wording in the screen reference); API error codes map to translation keys |
+| Theme | System, Light or Dark, in a dropdown beside the language switch on the guard screens and the host's page, and beside "Sign out" in the admin header; none on the admin sign-in screens. System is the default. Only `light` or `dark` is stored in the browser (decision 0020) |
 | Photo capture | Camera through the browser, compress on the device to about 100 KB, retry on weak network with a visible queue banner |
 | Delivery as an app | Installable web app (PWA) on the guard's Android phone or tablet; no native app in Phase 1 |
 | Tests | Playwright end-to-end tests for the normal visit, host-link approval, OTP override and check-out by mobile |
@@ -390,7 +395,7 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Set up your authenticator | A QR code drawn in the browser, with the setup key and the link as text; then the app's first code |
 | Save your recovery codes | The 10 codes, shown once, with Copy and "I saved them" |
 | Enter your code | The app's 6-digit code, or a recovery code |
-| Frame | Around every screen after sign-in: name, client, menu, site filter and sign-out. The menu is Dashboard, Visits, Hosts, Guards, Reports, Audit and Settings, and wraps on a phone. Warns when 3 or fewer recovery codes are left. The site filter stays on the current screen, but an open visit, host or guard goes back to its list |
+| Frame | Around every screen after sign-in: name, client, menu, site filter, theme and sign-out. The menu is Dashboard, Visits, Hosts, Guards, Reports, Audit and Settings, and wraps on a phone. Warns when 3 or fewer recovery codes are left. The site filter stays on the current screen, but an open visit, host or guard goes back to its list |
 | Dashboard | The first screen, at `/admin`: visits today, inside now, check-outs today, forced out today, waiting for a host and without OTP today, then the check-ins of each hour as bars with their numbers. Visits, inside now, waiting for a host and without OTP link to the rows behind them. Check-outs and forced-outs have no link, because the register filters by check-in time. A Refresh button only |
 | Visits | The register, at first the last 7 days: cards on a phone, a table on a wide screen. Filters for days, site, gate, status, visitor type, host's answer and host; search by name, company, last 4 digits or full mobile. "Load more", Refresh and "Export CSV". A visit that an admin forced out is marked "by admin" |
 | Visit | Full mobile, entry, exit, overrides, the host's answer with every link sent, and the timeline. Photos load only on "Show entry photo" or "Show exit photo". An open visit has "Force out": a form with the visitor's name and check-in time, a warning, a reason and a required note. Afterwards the page shows which admin closed the visit, the reason and the note |
@@ -470,6 +475,11 @@ Phases run in order; frontend wiring for each screen happens alongside the backe
 - 5c-2, guards and their devices, and the session check on every guard request, backend and screens: built (decision 0017)
 - 5c-3, client settings, backend and screen: built (decision 0018). Not built: "override allowed", and audit retention with its nightly purge
 - 5d, force-out by an admin, backend and screen: built (decision 0019)
+
+**Look slices**
+
+- L1, design tokens and the light and dark theme, frontend only: built (decision 0020)
+- Later: font files, dashboard charts and the restyled screens
 
 **Exit criteria**
 

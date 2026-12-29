@@ -241,7 +241,7 @@ describe('force-out', () => {
     await user.click(button('हिन्दी'));
     await heading('फ़ोर्स आउट');
     expect(screen.getByText(hi['force.help'])).toBeVisible();
-    await user.selectOptions(screen.getByRole('combobox'), hi['force.reason.left_unseen']);
+    await user.selectOptions(screen.getByLabelText(hi['otp.reason']), hi['force.reason.left_unseen']);
     await user.click(button('फ़ोर्स आउट करें'));
     await screen.findByText('Meera Nair का फ़ोर्स आउट हो गया।');
   });

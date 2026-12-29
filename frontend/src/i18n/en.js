@@ -5,6 +5,10 @@ export default {
   'language.label': 'Language',
   'language.en': 'English',
   'language.hi': 'हिन्दी',
+  'theme.label': 'Theme',
+  'theme.system': 'System',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
 
   ...admin,
 
