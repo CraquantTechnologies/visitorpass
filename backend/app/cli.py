@@ -87,7 +87,8 @@ def _parser() -> argparse.ArgumentParser:
     setting.add_argument(
         "--value",
         required=True,
-        help="true or false; a list such as +91,+971 for country codes; minutes for the expiry",
+        help="true or false; a list such as +91,+971 for country codes; minutes for the expiry "
+        "(5 to 1440); hours for the guard session (1 to 12)",
     )
 
     host = commands.add_parser("create-host", help="add a person whom visitors come to see")

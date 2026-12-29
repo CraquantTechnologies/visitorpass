@@ -11,6 +11,7 @@ from app.routes import (
     admin_guards,
     admin_hosts,
     admin_reports,
+    admin_settings,
     admin_visits,
     approvals,
     auth,
@@ -53,6 +54,7 @@ for module in (
     admin_visits,
     admin_hosts,
     admin_guards,
+    admin_settings,
     admin_reports,
     admin_audit,
 ):

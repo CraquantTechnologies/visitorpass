@@ -80,7 +80,6 @@ class Settings(BaseModel):
     # Guard sign-in (docs/decisions/0007)
     pending_token_minutes: PositiveInt = 5
     access_token_minutes: PositiveInt = 15
-    session_hours: PositiveInt = 6
     refresh_grace_seconds: int = Field(default=30, ge=0)
     pin_max_attempts: PositiveInt = 5
     lockout_minutes: PositiveInt = 15

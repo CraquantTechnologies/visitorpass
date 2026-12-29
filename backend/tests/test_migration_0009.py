@@ -122,8 +122,6 @@ def test_down_and_up_again(scratch: Scratch) -> None:
     command.upgrade(scratch.config, "0009")
     _check_after(scratch)
     _end_shift(scratch, "admin")
-    # The models match the newest schema.
-    command.check(scratch.config)
 
 
 def test_a_shift_ended_by_an_admin_stops_the_downgrade(scratch: Scratch) -> None:

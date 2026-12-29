@@ -126,6 +126,7 @@ it('the site filter stays on this screen and asks for that site only', async () 
     ['Hosts', '/admin/hosts'],
     ['Reports', '/admin/reports'],
     ['Audit', '/admin/audit'],
+    ['Settings', '/admin/settings'],
   ]) {
     expect(screen.getByRole('link', { name })).toHaveAttribute('href', `${path}?site=${NORTH}`);
   }

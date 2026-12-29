@@ -67,16 +67,19 @@ vp set-admin-active --tenant acme --user boss --active false # also signs the ad
 vp set-setting --tenant acme --name otp_at_check_in --value true
 vp set-setting --tenant acme --name allowed_country_codes --value +91,+971
 vp set-setting --tenant acme --name approval_expiry_minutes --value 45
+vp set-setting --tenant acme --name guard_session_hours --value 8
 vp create-host --tenant acme --name "Asha Rao" --mobile 9812345678 --department Stores
 vp list-hosts --tenant acme                                  # host IDs, and the last 4 digits of each mobile
 vp update-host --tenant acme --host HOST_ID --active false
 ```
 
 `set-setting` changes one of `otp_at_check_in`, `otp_at_check_out` (both `false` by default),
-`allowed_country_codes` (default `+91`; the first is used for a number typed without a code) and
-`approval_expiry_minutes` (how long a host has to answer: default 30, from 5 to 1440). A change is
+`allowed_country_codes` (default `+91`; the first is used for a number typed without a code),
+`approval_expiry_minutes` (how long a host has to answer: default 30, from 5 to 1440) and
+`guard_session_hours` (how long a guard stays signed in: default 6, from 1 to 12). A change is
 written to the audit trail and applies at once to every visit, except that an approval link already
-sent keeps its time.
+sent keeps its time and a guard already signed in keeps the end of the session. Admins can change the
+same settings on a screen, see "Admin settings" below.
 
 A host is at every site unless `create-host` gets `--site SITE_ID`. `create-host` also takes
 `--email`. `update-host` changes `--name`, `--mobile`, `--email`, `--department`, `--active` and
@@ -85,8 +88,8 @@ The admin screens now also manage hosts, see "Admin hosts" below. Unlike them, `
 whether the site is active or whether another host has the same mobile.
 
 Guards can be added on the admin screens instead, see "Admin guards and devices" below. `create-user`,
-`reset-pin` and `issue-backup-code` still work. Sites, gates, admins and settings are made and changed
-only with `vp`.
+`reset-pin` and `issue-backup-code` still work. Sites, gates and admins are made and changed only with
+`vp`.
 
 Uploaded photos are kept in `backend/var/photos`, which git ignores; change it with `PHOTO_DIR`.
 
@@ -167,6 +170,28 @@ Endpoints, under `/api/v1` (details in the API docs):
 - `POST /admin/devices/{id}/revoke`: block a phone
 
 The reasons are in `docs/decisions/0017-admin-guards-and-devices.md`.
+
+## Admin settings
+
+After pulling this slice, run `make migrate` once: it applies migration 0010, which lets the API change a
+client's settings and nothing else of the client. Without it, the screen opens, but saving fails.
+
+`SESSION_HOURS` is gone from `.env`. A value left there is ignored: every client has 6 hours until its
+setting `guard_session_hours` is changed.
+
+Under Settings, an admin changes the OTP at check-in and check-out, the allowed country codes, the time for
+the host's answer and the guard session length. They apply to all sites. The screen shows the default and
+the limits of each, and asks before a risky change. A new session length applies from each guard's next
+sign-in. The time offset is shown only; `DISPLAY_UTC_OFFSET_MINUTES` sets it for every client.
+
+`vp set-setting` still works, with the same checks. It overwrites whatever is there.
+
+Endpoints, under `/api/v1` (details in the API docs):
+
+- `GET /admin/settings`: the settings with their defaults and limits
+- `PATCH /admin/settings`: change one or more, each with the value the admin saw
+
+The reasons are in `docs/decisions/0018-admin-settings.md`.
 
 ## Admin dashboard, reports and audit trail
 

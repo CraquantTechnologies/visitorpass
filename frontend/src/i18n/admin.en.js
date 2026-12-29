@@ -56,6 +56,7 @@ export default {
   'admin.nav.guards': 'Guards',
   'admin.nav.reports': 'Reports',
   'admin.nav.audit': 'Audit',
+  'admin.nav.settings': 'Settings',
   'admin.openVisit': 'Open visit',
 
   'admin.dashboard.title': 'Dashboard',
@@ -267,6 +268,65 @@ export default {
   'admin.devices.block.yes': 'Yes, block phone',
   'admin.devices.done': 'Phone {phone} is blocked.',
 
+  'admin.settings.title': 'Settings',
+  'admin.settings.allSites': 'These settings apply to all sites, whatever the site filter says.',
+  'admin.settings.inAudit': 'Changes to settings are listed in Audit under All sites.',
+  'admin.settings.group.otp': 'OTP',
+  'admin.settings.group.mobile': 'Mobile numbers',
+  'admin.settings.group.times': 'Times',
+  'admin.settings.group.shown': 'Shown only',
+  'admin.settings.on': 'On',
+  'admin.settings.off': 'Off',
+  'admin.settings.now': 'Saved now: {value}.',
+  'admin.settings.default': 'Default: {value}.',
+  'admin.settings.otp_at_check_in': 'OTP at check-in',
+  'admin.settings.otp_at_check_out': 'OTP at check-out',
+  'admin.settings.allowed_country_codes': 'Allowed country codes',
+  'admin.settings.allowed_country_codes.limits':
+    'From {minimum} to {maximum} codes, each a + and 1 to 3 digits, with commas between them.',
+  'admin.settings.allowed_country_codes.note':
+    'The first one is the default code: it is used for a number typed without a code.',
+  'admin.settings.approval_expiry_minutes': 'Time for the host’s answer, in minutes',
+  'admin.settings.approval_expiry_minutes.value': '{value} minutes',
+  'admin.settings.approval_expiry_minutes.limits': 'From {minimum} to {maximum} minutes.',
+  'admin.settings.approval_expiry_minutes.note':
+    'A new time applies to links sent from then on.',
+  'admin.settings.guard_session_hours': 'Guard session length, in hours',
+  'admin.settings.guard_session_hours.value': '{value} hours',
+  'admin.settings.guard_session_hours.limits': 'From {minimum} to {maximum} hours.',
+  'admin.settings.guard_session_hours.note':
+    'A new length applies from each guard’s next sign-in. To end a guard’s session now, use "Switch off" on the guard’s page.',
+  'admin.settings.offset': 'Time offset: {offset}',
+  'admin.settings.offset.note':
+    'For the days and times on the admin screens and in exports. VisitorPass sets it for every client, so it cannot be changed here.',
+  'admin.settings.saved': 'The changes are saved.',
+  'admin.settings.ask': 'Save these changes? They apply at once.',
+  'admin.settings.yes': 'Yes, save changes',
+  'admin.settings.otp_at_check_in.turnOn':
+    'OTP at check-in is turned on: every new visitor needs an OTP to enter.',
+  'admin.settings.otp_at_check_in.turnOff':
+    'OTP at check-in is turned off: visitors enter without an OTP.',
+  'admin.settings.otp_at_check_out.turnOn':
+    'OTP at check-out is turned on: visitors already inside need an OTP to leave.',
+  'admin.settings.otp_at_check_out.turnOff':
+    'OTP at check-out is turned off: visitors leave without an OTP, also those already inside.',
+  'admin.settings.removeCodes':
+    'Removed: {codes}. New entries with such a number are refused at once. Visitors already inside can still check out.',
+  'admin.settings.newDefaultCode':
+    'The default code changes from {from} to {to}: the same typed digits become a different number, so returning visitors may not be found.',
+  'admin.settings.problem': '{setting}: {reason}',
+  'admin.settings.reason.wrong_type': 'enter a whole number.',
+  'admin.settings.reason.out_of_range': 'enter a number from {minimum} to {maximum}.',
+  'admin.settings.reason.bad_code': 'a country code is a + and 1 to 3 digits, such as +91.',
+  'admin.settings.reason.duplicate': 'a country code is there twice.',
+  'admin.settings.reason.empty': 'enter at least one country code.',
+  'admin.settings.reason.too_many': 'enter at most {maximum} country codes.',
+  'admin.settings.reason.other': 'this cannot be saved. Open this page again and retry.',
+  'admin.settings.changedByOthers': 'Changed by somebody else:',
+  'admin.settings.changedTo': '{setting}: was {from}, is now {to}.',
+  'admin.settings.othersKept':
+    'The new values are shown above. Your other changes are still there, but not saved yet.',
+
   'admin.status.inside': 'Inside',
   'admin.status.left': 'Left',
   'admin.status.forced_out': 'Forced out',
@@ -437,6 +497,9 @@ export default {
   'admin.error.host_mobile_invalid':
     'This mobile number is not correct. Check it and try again.',
   'admin.error.host_not_found': 'This host could not be found.',
+  'admin.error.setting_changed':
+    'Somebody else changed a setting in the meantime. Nothing of yours was saved.',
+  'admin.error.setting_invalid': 'A value cannot be used. Nothing was saved.',
   'admin.error.photo_not_found': 'This photo could not be found.',
   'admin.error.invalid_credentials': 'Wrong company code, login or password.',
   'admin.error.account_locked': 'Too many wrong tries. This account is locked for 15 minutes.',

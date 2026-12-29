@@ -26,6 +26,8 @@ def test_defaults(world: World) -> None:
     settings = _load(world)
     assert (settings.otp_at_check_in, settings.otp_at_check_out) == (False, False)
     assert settings.allowed_country_codes == ("+91",)
+    assert (settings.approval_expiry_minutes, settings.guard_session_hours) == (30, 6)
+    assert world.rows("SELECT settings FROM tenants")[0].settings == {}
 
 
 def test_every_change_is_audited_with_old_and_new(
@@ -67,6 +69,11 @@ def test_every_change_is_audited_with_old_and_new(
         ("allowed_country_codes", "+1234"),
         ("allowed_country_codes", "+91,+91"),
         ("allowed_country_codes", ",".join(f"+{n}" for n in range(20, 31))),
+        ("approval_expiry_minutes", "4"),
+        ("guard_session_hours", "0"),
+        ("guard_session_hours", "13"),
+        ("guard_session_hours", "6.5"),
+        ("guard_session_hours", "six"),
     ],
 )
 def test_bad_values_change_nothing(
@@ -79,10 +86,19 @@ def test_bad_values_change_nothing(
     assert _load(world) == TenantSettings()
 
 
-def test_app_role_cannot_change_settings(world: World) -> None:
-    with pytest.raises(ProgrammingError, match="permission denied"):
+def test_app_role_can_change_the_settings_and_nothing_else(world: World) -> None:
+    def update(change: str) -> None:
         with tenant_session(world.tenant_id, engine=world.app_engine) as session:
-            session.execute(text("UPDATE tenants SET settings = '{}'"))
+            session.execute(text(f"UPDATE tenants SET {change}"))  # noqa: S608
+
+    update("""settings = '{"guard_session_hours": 8}'""")
+    assert _load(world).guard_session_hours == 8
+    for column in ("name = 'x'", "code = 'xxx'", "status = 'suspended'", "id = id"):
+        with pytest.raises(ProgrammingError, match="permission denied"):
+            update(column)
+    with pytest.raises(ProgrammingError, match="only the owner role may change this setting"):
+        update("""settings = settings || '{"plan": "paid"}'""")
+    assert world.rows("SELECT settings FROM tenants")[0].settings == {"guard_session_hours": 8}
 
 
 def test_country_codes_apply_to_guards_and_visitors_at_once(entry: Entry) -> None:
