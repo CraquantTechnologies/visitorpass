@@ -2,7 +2,12 @@
 
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
+from typing import Any
 
+import pytest
+
+from app.security import utcnow
 from tests.helpers import World
 
 
@@ -34,6 +39,42 @@ def test_refresh_rotates_and_keeps_the_end_time(world: World) -> None:
     assert second.json()["refresh_token"] != first["refresh_token"]
     assert second.json()["session_ends_at"] == first["session_ends_at"]
     assert world.refresh(second.json()["refresh_token"]).status_code == 200
+
+
+def _lasts(tokens: dict[str, Any], hours: int) -> bool:
+    """Whether a session that began just now ends after this many hours."""
+    left = datetime.fromisoformat(tokens["session_ends_at"]) - utcnow()
+    return timedelta(hours=hours, minutes=-1) < left <= timedelta(hours=hours)
+
+
+def test_a_session_lasts_six_hours_unless_the_client_chose(world: World) -> None:
+    assert world.rows("SELECT settings FROM tenants")[0].settings == {}
+    assert _lasts(world.sign_in(), 6)
+
+
+@pytest.mark.parametrize(("before", "after"), [(6, 1), (1, 12)])
+def test_a_new_session_length_counts_from_the_next_sign_in(
+    world: World, before: int, after: int
+) -> None:
+    world.set("guard_session_hours", str(before))
+    first = world.sign_in()
+    assert _lasts(first, before)
+
+    world.set("guard_session_hours", str(after))
+    assert _lasts(world.sign_in(world.add_guard(), device=uuid.uuid4()), after)
+    # The open session keeps its end, also through a refresh.
+    second = world.refresh(first["refresh_token"]).json()
+    assert second["session_ends_at"] == first["session_ends_at"]
+    ends = {
+        r.expires_at
+        for r in world.rows(
+            "SELECT expires_at FROM sessions WHERE user_id = :u", u=world.guard.user_id
+        )
+    }
+    assert ends == {datetime.fromisoformat(first["session_ends_at"])}
+    assert world.get("/me", second["access_token"]).status_code == 200
+    # Signing in again takes the new length.
+    assert _lasts(world.sign_in(), after)
 
 
 def test_reuse_after_the_grace_revokes_the_family(world: World) -> None:

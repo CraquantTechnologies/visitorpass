@@ -35,6 +35,7 @@ from app.services.guards import (
     lock_guard,
     tenant_is_active,
 )
+from app.services.tenant_settings import load_settings
 from app.settings import get_settings
 
 
@@ -89,7 +90,9 @@ def _add_token(
 
 
 def start_session(session: Session, user: User, device: GuardDevice, now: datetime) -> TokenPair:
-    ends_at = now + timedelta(hours=get_settings().session_hours)
+    # Every token of this sign-in keeps this end, so a later change of the setting does not move it.
+    hours = load_settings(session, user.tenant_id).guard_session_hours
+    ends_at = now + timedelta(hours=hours)
     return _add_token(session, user, device.id, uuid.uuid4(), ends_at, now)[1]
 
 

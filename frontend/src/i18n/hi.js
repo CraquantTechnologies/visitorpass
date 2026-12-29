@@ -66,7 +66,8 @@ export default {
 
   'mobile.title': 'विज़िटर का मोबाइल',
   'mobile.label': 'मोबाइल नंबर',
-  'mobile.help': 'भारत के लिए 10 अंक। दूसरे देश के लिए + और कंट्री कोड से शुरू करें।',
+  // Draft: this one still needs a Hindi reader.
+  'mobile.help': 'नंबर टाइप करें। दूसरे देश के लिए + और कंट्री कोड से शुरू करें।',
 
   'otp.title': 'विज़िटर का OTP',
   'otp.help': 'विज़िटर के मोबाइल पर आया 6 अंकों का OTP पूछें।',
@@ -321,6 +322,9 @@ export default {
     'यह यूज़र कोड पहले से इस्तेमाल में है। दूसरा कोड चुनें, या लिस्ट में गार्ड को देखें: हो सकता है पिछली बार सेव हो गया हो।',
   'error.guard_mobile_in_use': 'यह मोबाइल नंबर पहले से किसी दूसरे गार्ड के पास है।',
   'error.last_active_guard': 'इस साइट पर कोई दूसरा गार्ड चालू नहीं है।',
+  // Codes from the admin's settings. Drafts: these two still need a Hindi reader.
+  'error.setting_changed': 'इस बीच किसी और ने यह सेटिंग बदल दी है।',
+  'error.setting_invalid': 'इस सेटिंग के लिए यह वैल्यू नहीं चल सकती।',
 
   // Found by the app itself
   'error.current_pin_wrong': 'अभी का PIN ग़लत है।',

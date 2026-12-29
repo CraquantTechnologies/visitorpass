@@ -345,6 +345,7 @@ describe('language and secrets', () => {
         'Guards',
         'Reports',
         'Audit',
+        'Settings',
       ]);
       expect(getComputedStyle(menu)).toMatchObject({ display: 'flex', flexWrap: 'wrap' });
       for (const item of items) expect(item).toBeVisible();

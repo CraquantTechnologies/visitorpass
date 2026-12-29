@@ -18,6 +18,15 @@ export const choices = () => ({
   utc_offset_minutes: 330,
 });
 
+/** The client's settings as the server sends them. */
+export const settings = () => ({
+  otp_at_check_in: { value: false, default: false, minimum: null, maximum: null },
+  otp_at_check_out: { value: false, default: false, minimum: null, maximum: null },
+  allowed_country_codes: { value: ['+91'], default: ['+91'], minimum: 1, maximum: 10 },
+  approval_expiry_minutes: { value: 30, default: 30, minimum: 5, maximum: 1440 },
+  guard_session_hours: { value: 6, default: 6, minimum: 1, maximum: 12 },
+});
+
 /** A host as the server keeps it. The replies leave out the mobile, but for its last 4 digits. */
 export function fakeHost(id, changes = {}) {
   return {
@@ -203,6 +212,7 @@ const LINE = [
 export function fakeRegister(admin, { json, problem }) {
   Object.assign(admin, {
     choices: choices(),
+    settings: settings(),
     hosts: HOSTS.map((host) => ({ ...host })),
     guards: GUARDS.map((guard) => ({ ...guard })),
     devices: [], // fakeDevice()s
@@ -279,6 +289,43 @@ export function fakeRegister(admin, { json, problem }) {
     );
 
   const shownHost = ({ mobile, ...host }) => ({ ...host, mobile_last4: mobile?.slice(-4) ?? null });
+
+  /** Why the server refuses a value, or undefined. */
+  function badValue({ default: sample, minimum, maximum }, value) {
+    if (typeof sample !== typeof value || Array.isArray(sample) !== Array.isArray(value)) {
+      return 'wrong_type';
+    }
+    if (typeof value === 'number') {
+      if (!Number.isInteger(value)) return 'wrong_type';
+      return value < minimum || value > maximum ? 'out_of_range' : undefined;
+    }
+    if (!Array.isArray(value)) return undefined;
+    if (value.length < minimum) return 'empty';
+    if (value.length > maximum) return 'too_many';
+    if (!value.every((code) => /^\+[1-9]\d{0,2}$/.test(code))) return 'bad_code';
+    return new Set(value).size < value.length ? 'duplicate' : undefined;
+  }
+
+  /** All or none, as the server does it. */
+  function changeSettings(body) {
+    const same = (one, other) => JSON.stringify(one) === JSON.stringify(other);
+    for (const [setting, { value }] of Object.entries(body)) {
+      const known = admin.settings[setting];
+      const reason = known ? badValue(known, value) : 'unknown';
+      if (reason) return problem(422, 'setting_invalid', { setting, reason });
+    }
+    const changed = Object.keys(body).filter(
+      (name) => !same(admin.settings[name].value, body[name].value),
+    );
+    for (const setting of changed) {
+      const current_value = admin.settings[setting].value;
+      if (!same(current_value, body[setting].expected_value)) {
+        return problem(409, 'setting_changed', { setting, current_value });
+      }
+    }
+    for (const name of changed) admin.settings[name].value = body[name].value;
+    return json({ changed });
+  }
 
   /** Indian numbers only, or null. */
   function normal(typed) {
@@ -511,6 +558,11 @@ export function fakeRegister(admin, { json, problem }) {
   };
 
   return (path, body, query, method) => {
+    if (path === '/admin/settings') {
+      if (method === 'PATCH') return changeSettings(body);
+      const { utc_offset_minutes: display_utc_offset_minutes } = admin.choices;
+      return json({ settings: admin.settings, display_utc_offset_minutes });
+    }
     if (routes[path]) return routes[path](body, query);
     const [, hostId] = path.match(/^\/admin\/hosts\/([^/]+)$/) ?? [];
     if (hostId) return oneHost(hostId, method, body);

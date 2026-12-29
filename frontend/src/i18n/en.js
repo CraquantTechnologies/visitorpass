@@ -65,7 +65,8 @@ export default {
 
   'mobile.title': 'Visitor’s mobile',
   'mobile.label': 'Mobile number',
-  'mobile.help': '10 digits for India. For another country, start with + and the country code.',
+  'mobile.help': 
+    'Type the number. For another country, start with + and the country code.',
 
   'otp.title': 'Visitor’s OTP',
   'otp.help': 'Ask the visitor for the 6-digit OTP sent to their mobile.',
@@ -320,6 +321,9 @@ export default {
     'This user code is already used. Choose another one, or look for the guard in the list: your last try may have been saved.',
   'error.guard_mobile_in_use': 'Another guard already has this mobile number.',
   'error.last_active_guard': 'No other guard of this site is active.',
+  // Codes from the admin's settings
+  'error.setting_changed': 'Somebody else changed this setting in the meantime.',
+  'error.setting_invalid': 'This value cannot be used for the setting.',
 
   // Found by the app itself
   'error.current_pin_wrong': 'The current PIN is wrong.',

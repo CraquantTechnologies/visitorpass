@@ -18,6 +18,7 @@ import Host from './hosts/Host.jsx';
 import Hosts from './hosts/Hosts.jsx';
 import NewHost from './hosts/NewHost.jsx';
 import Reports from './reports/Reports.jsx';
+import Settings from './settings/Settings.jsx';
 import { useLoad } from './useLoad.js';
 import {
   APPROVALS_REPORT,
@@ -40,6 +41,7 @@ const MENU = [
   ['guards', '/admin/guards'],
   ['reports', '/admin/reports'],
   ['audit', '/admin/audit'],
+  ['settings', '/admin/settings'],
 ];
 
 // One visit, host or guard, but not a form for a new one or the devices. The first part is its list.
@@ -228,6 +230,7 @@ function SignedIn({ admin, choices, onChoicesChanged, signOutButton }) {
             path="audit"
             element={<Audit pages={events} typed={typedAudit} onTyped={setTypedAudit} />}
           />
+          <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Routes>
       </div>
