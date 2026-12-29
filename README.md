@@ -45,6 +45,21 @@ as a guard made on the admin screens or with the commands below.
 
 While working on the frontend, `cd frontend && npx vitest` reruns the tests on every change.
 
+## Theme
+
+Every colour is a CSS variable in `frontend/src/theme/tokens.css`, with the radius, spacing and font stacks.
+Use them as `var(--card)`; `styles.css` and the components hold no colours of their own. Only the QR code
+does: it stays black on white.
+
+To add a colour, give it a name for its job and put it in three places in that file: the light value under
+`:root`, and the same dark value in both dark blocks. For a text colour, also add the pair of text and
+background to the contrast test in `frontend/src/theme/theme.test.jsx`. If you change `--page`, change it in
+`frontend/index.html` and `frontend/src/theme/theme.js` too. `make test-frontend` fails if
+these copies differ or a listed pair is hard to read.
+
+The dropdown offers System, Light and Dark. The browser stores only `light` or `dark`; System removes the
+value. The reasons are in `docs/decisions/0020-design-tokens-and-theme.md`.
+
 ## Setting up a client
 
 These commands run as the schema owner (`MIGRATION_DATABASE_URL`) and write audit events. A

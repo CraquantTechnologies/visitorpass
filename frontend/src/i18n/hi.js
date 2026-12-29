@@ -5,6 +5,11 @@ export default {
   'language.label': 'भाषा',
   'language.en': 'English',
   'language.hi': 'हिन्दी',
+  // Draft: these four still need a Hindi reader.
+  'theme.label': 'थीम',
+  'theme.system': 'सिस्टम',
+  'theme.light': 'लाइट',
+  'theme.dark': 'डार्क',
 
   // The admin area is in English for now. Hindi can replace these texts key by key.
   ...admin,

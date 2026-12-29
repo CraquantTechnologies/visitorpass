@@ -5,6 +5,7 @@ import { adminSession } from '../api/adminSession.js';
 import Screen from '../guard/Screen.jsx';
 import { useAction } from '../guard/useAction.js';
 import { useLanguage } from '../i18n/context.js';
+import ThemeSwitch from '../theme/ThemeSwitch.jsx';
 import Audit from './audit/Audit.jsx';
 import { clockAt } from './clock.js';
 import { AdminContext } from './context.js';
@@ -165,6 +166,7 @@ function SignedIn({ admin, choices, onChoicesChanged, signOutButton }) {
               ))}
             </select>
           </label>
+          <ThemeSwitch />
           {signOutButton}
         </header>
         {admin.recovery_codes_left <= FEW_CODES && (

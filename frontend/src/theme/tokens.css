@@ -1,0 +1,90 @@
+/* Every colour of the app is here, except the QR code, which stays black on white to be scanned. */
+:root {
+  color-scheme: light;
+  --page: #f7f9fc;
+  --card: #fefeff;
+  --text: #0b1220;
+  --muted: #5b6577;
+  --border: #e3e8f0;
+  --control: #7a8699;
+  --accent: #2563eb;
+  --accent-text: #1d4ed8;
+  --on-accent: #ffffff;
+  --pressed: #e0e9fd;
+  --focus: #b45309;
+  --ok: #166534;
+  --ok-soft: #e7f6ec;
+  --wait: #92400e;
+  --wait-soft: #fef3dc;
+  --bad: #b42318;
+  --bad-soft: #fdecea;
+  --left: #475467;
+  --left-soft: #eef1f5;
+  --shadow: 0 1px 2px rgb(11 18 32 / 6%), 0 4px 16px rgb(11 18 32 / 6%);
+
+  --radius-small: 10px; /* buttons and fields */
+  --radius: 14px; /* cards */
+  --radius-large: 20px; /* the big "checked in" message */
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+
+  /* Installed fonts only. The Devanagari ones cover Android, Windows and Apple devices. */
+  --font:
+    Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Devanagari',
+    'Nirmala UI', 'Kohinoor Devanagari', 'Devanagari MT', Mangal, sans-serif;
+  --font-code: ui-monospace, 'Cascadia Mono', Consolas, 'Roboto Mono', monospace;
+}
+
+/* The dark values are here twice, because CSS cannot share them between the two. A test compares them. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --page: #0b1220;
+    --card: #121b2e;
+    --text: #f1f5f9;
+    --muted: #9aa7bd;
+    --border: #243047;
+    --control: #66758f;
+    --accent: #60a5fa;
+    --accent-text: #93c5fd;
+    --on-accent: #0b1220;
+    --pressed: #1e2c48;
+    --focus: #fbbf24;
+    --ok: #86efac;
+    --ok-soft: #12301f;
+    --wait: #fcd34d;
+    --wait-soft: #38290c;
+    --bad: #fca5a5;
+    --bad-soft: #3b1717;
+    --left: #cbd5e1;
+    --left-soft: #222d42;
+    --shadow: none;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #0b1220;
+  --card: #121b2e;
+  --text: #f1f5f9;
+  --muted: #9aa7bd;
+  --border: #243047;
+  --control: #66758f;
+  --accent: #60a5fa;
+  --accent-text: #93c5fd;
+  --on-accent: #0b1220;
+  --pressed: #1e2c48;
+  --focus: #fbbf24;
+  --ok: #86efac;
+  --ok-soft: #12301f;
+  --wait: #fcd34d;
+  --wait-soft: #38290c;
+  --bad: #fca5a5;
+  --bad-soft: #3b1717;
+  --left: #cbd5e1;
+  --left-soft: #222d42;
+  --shadow: none;
+}
