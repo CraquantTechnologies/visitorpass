@@ -324,6 +324,8 @@ export default {
   // Codes from the admin's settings
   'error.setting_changed': 'Somebody else changed this setting in the meantime.',
   'error.setting_invalid': 'This value cannot be used for the setting.',
+  // Codes from the admin's force-out
+  'error.note_required': 'Write in the note what happened.',
 
   // Found by the app itself
   'error.current_pin_wrong': 'The current PIN is wrong.',

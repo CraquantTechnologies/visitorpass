@@ -325,6 +325,8 @@ export default {
   // Codes from the admin's settings. Drafts: these two still need a Hindi reader.
   'error.setting_changed': 'इस बीच किसी और ने यह सेटिंग बदल दी है।',
   'error.setting_invalid': 'इस सेटिंग के लिए यह वैल्यू नहीं चल सकती।',
+  // Codes from the admin's force-out. Draft: this one still needs a Hindi reader.
+  'error.note_required': 'नोट में लिखें कि क्या हुआ।',
 
   // Found by the app itself
   'error.current_pin_wrong': 'अभी का PIN ग़लत है।',

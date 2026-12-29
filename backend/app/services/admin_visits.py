@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any, Literal
 
-from sqlalchemy import ColumnElement, Engine, Row, Select, case, func, or_, select, tuple_
+from sqlalchemy import ColumnElement, Engine, Row, Select, case, false, func, or_, select, tuple_
 from sqlalchemy.orm import Session, aliased
 
 from app.csv_export import EXPORT_BUSY, CsvFile, csv_of_query, export_slot
@@ -48,7 +48,8 @@ _LOOKS_SHOWN = 20
 _EntryGate = aliased(Gate)
 _ExitGate = aliased(Gate)
 _EntryGuard = aliased(User)
-_ExitGuard = aliased(User)
+# A guard, or the admin who forced the visitor out.
+_ClosedBy = aliased(User)
 
 
 @dataclass(frozen=True)
@@ -83,6 +84,8 @@ class RegisterLine:
     check_out_at: datetime | None
     # An OTP was overridden, at the entry or at the exit.
     overridden: bool
+    # Forced out by an admin, not by a guard.
+    closed_by_admin: bool
 
 
 @dataclass(frozen=True)
@@ -139,7 +142,9 @@ class VisitDetail(RegisterLine):
     consent_version: str
     consent_at: datetime
     entry_guard: str = field(repr=False)
+    # Only one of these two. Who closed the visit was a guard or an admin.
     exit_guard: str | None = field(repr=False)
+    closing_admin: str | None = field(repr=False)
     exit_gate_name: str | None
     otp_entry: OtpStep
     # Empty while the visitor is inside, and after a force-out.
@@ -190,6 +195,7 @@ def _line_columns(now: datetime) -> tuple[ColumnElement[Any], ...]:
             Visit.otp_status_in == "overridden",
             func.coalesce(Visit.otp_status_out, "") == "overridden",
         ).label("overridden"),
+        func.coalesce(_ClosedBy.role == "admin", false()).label("closed_by_admin"),
     )
 
 
@@ -202,18 +208,28 @@ def _joined(*columns: Any) -> Select[Any]:
         .join(_EntryGate, _EntryGate.id == Visit.gate_id)
         .outerjoin(Host, Host.id == Visit.host_id)
         .outerjoin(VisitApproval, VisitApproval.visit_id == Visit.id)
+        .outerjoin(_ClosedBy, _ClosedBy.id == Visit.check_out_by)
     )
     return query
 
 
 def _joined_with_people(*columns: Any) -> Select[Any]:
-    """Also who let the visitor in and out, and the exit gate."""
+    """Also who let the visitor in, and the exit gate."""
     return (
         _joined(*columns)
         .join(Shift, Shift.id == Visit.shift_id)
         .join(_EntryGuard, _EntryGuard.id == Shift.user_id)
         .outerjoin(_ExitGate, _ExitGate.id == Visit.check_out_gate_id)
-        .outerjoin(_ExitGuard, _ExitGuard.id == Visit.check_out_by)
+    )
+
+
+def _people_columns() -> tuple[ColumnElement[Any], ...]:
+    """For _joined_with_people. An admin who closed the visit is not shown as a guard."""
+    return (
+        _EntryGuard.name.label("entry_guard"),
+        case((_ClosedBy.role == "guard", _ClosedBy.name)).label("exit_guard"),
+        case((_ClosedBy.role == "admin", _ClosedBy.name)).label("closing_admin"),
+        _ExitGate.name.label("exit_gate_name"),
     )
 
 
@@ -307,9 +323,7 @@ def view_visit(engine: Engine, claims: AccessClaims, visit_id: uuid.UUID) -> Vis
                 Visit,
                 VisitApproval,
                 Visitor.mobile.label("mobile"),
-                _EntryGuard.name.label("entry_guard"),
-                _ExitGuard.name.label("exit_guard"),
-                _ExitGate.name.label("exit_gate_name"),
+                *_people_columns(),
             ).where(Visit.id == visit_id)
         ).one_or_none()
         if row is None:
@@ -435,6 +449,7 @@ def _header() -> list[str]:
         *("OTP at entry", "Entry override reason", "Entry override note"),
         *("OTP at exit", "Exit override reason", "Exit override note"),
         *("Force-out reason", "Force-out note", "Entry guard", "Exit guard", "ID type"),
+        "Closed by admin",
     ]
 
 
@@ -458,6 +473,7 @@ def _csv_row(row: Row[Any]) -> list[object]:
         *(_words(visit.otp_out_override_reason), visit.otp_out_override_note),
         *(_words(visit.force_out_reason), visit.force_out_note),
         *(row.entry_guard, row.exit_guard, _words(visit.id_type)),
+        row.closing_admin,
     ]
 
 
@@ -480,9 +496,7 @@ def export_visits(
                 Visitor.mobile.label("mobile"),
                 VisitApproval.decided_at.expression,
                 VisitApproval.note.expression,
-                _EntryGuard.name.label("entry_guard"),
-                _ExitGuard.name.label("exit_guard"),
-                _ExitGate.name.label("exit_gate_name"),
+                *_people_columns(),
             ).where(*where)
             built = csv_of_query(session, _newest_first(query), _header(), _csv_row)
             if isinstance(built, Refusal):

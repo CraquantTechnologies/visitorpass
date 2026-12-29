@@ -73,6 +73,7 @@ def test_a_row(entry: Entry, register: Register) -> None:
         "Entry guard": "Test Guard",
         "Exit guard": "Test Guard",
         "ID type": "pan",
+        "Closed by admin": "",
     }
     assert "391K" not in response.text
 

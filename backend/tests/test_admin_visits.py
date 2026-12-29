@@ -36,6 +36,7 @@ def test_a_line_shows_the_visit_with_a_masked_mobile(entry: Entry, register: Reg
         "status": "inside",
         "check_out_at": None,
         "overridden": False,
+        "closed_by_admin": False,
     }
     assert entry.mobile.removeprefix("+91") not in response.text
     assert response.headers["Cache-Control"] == "no-store"

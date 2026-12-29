@@ -193,6 +193,23 @@ Endpoints, under `/api/v1` (details in the API docs):
 
 The reasons are in `docs/decisions/0018-admin-settings.md`.
 
+## Admin force-out
+
+This slice needs no migration.
+
+If a visitor left without checking out, an admin can close the visit: open it under Visits, then "Force out",
+and give a reason and a note. It works for every site of the client, also one that is switched off. There is
+no undo, and the visitor is no longer on the guards' list, so check first that they have really left. The
+register marks these visits "by admin", and its CSV has a new last column, "Closed by admin". Anything that
+reads the CSV by position must be checked. Each force-out is written to the audit trail, without the note,
+names or mobiles.
+
+Endpoint, under `/api/v1` (details in the API docs):
+
+- `POST /admin/visits/{id}/force-out`: close an open visit; needs an `Idempotency-Key` header
+
+The reasons are in `docs/decisions/0019-admin-force-out.md`.
+
 ## Admin dashboard, reports and audit trail
 
 After signing in, an admin starts on the dashboard: today's numbers and the check-ins of each hour. The

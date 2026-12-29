@@ -84,11 +84,26 @@ describe('one visit', () => {
       check_out_at: '2026-12-28T12:00:00Z',
       force_out_reason: 'left_unseen',
       force_out_note: 'Shift change',
+      exit_guard: 'Sunil',
     });
     expect(fact('Exit', 'Status')).toBe('Forced out');
     expect(fact('Exit', 'Why forced out')).toBe('Left without checking out');
     expect(fact('Exit', 'Note on the force-out')).toBe('Shift change');
     expect(fact('Exit', 'Time inside')).toBeUndefined();
+    expect(fact('Exit', 'Guard')).toBe('Sunil');
+    expect(fact('Exit', 'Closed by admin')).toBeUndefined();
+  });
+
+  it('names an admin who closed the visit, but not as a guard', async () => {
+    await openVisit({
+      status: 'forced_out',
+      check_out_at: '2026-12-28T12:00:00Z',
+      force_out_reason: 'other',
+      closed_by_admin: true,
+      closing_admin: 'Boss',
+    });
+    expect(fact('Exit', 'Closed by admin')).toBe('Boss');
+    expect(fact('Exit', 'Guard')).toBeUndefined();
   });
 
   it('shows the host’s answer and every link', async () => {
