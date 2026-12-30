@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { errorCode } from '../api/client.js';
 import { sendSignedIn } from '../api/session.js';
 import { useLanguage } from '../i18n/context.js';
-import Icon from './Icon.jsx';
+import Icon from '../ui/Icon.jsx';
 import Screen from './Screen.jsx';
 import SignOutButton from './SignOutButton.jsx';
 import { useAction } from './useAction.js';

@@ -53,7 +53,7 @@ export default function VerifyChain() {
           </p>
         )}
       </div>
-      <p role="status">
+      <p role="status" className={reply?.done && !broken ? 'good' : undefined}>
         {!idle && !unfinished && t('common.wait')}
         {idle && unfinished && !error && t('admin.verify.stopped')}
         {reply?.done && !broken && t('admin.verify.ok', { count: formatCount(reply.checked_to) })}

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { send } from '../api/client.js';
 import { useLanguage } from '../i18n/context.js';
 import { deviceId, savedTenantCode } from './device.js';
-import { Wordmark } from './GuardBar.jsx';
+import Wordmark from '../ui/Wordmark.jsx';
 import PinPad, { PIN_LENGTH } from './PinPad.jsx';
 import Screen from './Screen.jsx';
 import { useAction } from './useAction.js';

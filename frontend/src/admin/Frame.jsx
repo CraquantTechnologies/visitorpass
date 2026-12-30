@@ -6,6 +6,7 @@ import Screen from '../guard/Screen.jsx';
 import { useAction } from '../guard/useAction.js';
 import { useLanguage } from '../i18n/context.js';
 import ThemeSwitch from '../theme/ThemeSwitch.jsx';
+import Wordmark from '../ui/Wordmark.jsx';
 import Audit from './audit/Audit.jsx';
 import { clockAt } from './clock.js';
 import { AdminContext } from './context.js';
@@ -141,9 +142,12 @@ function SignedIn({ admin, choices, onChoicesChanged, signOutButton }) {
     <AdminContext.Provider value={context}>
       <div className="admin">
         <header className="admin-bar">
-          <p className="who">
-            {t('admin.home.signedIn', { name: admin.name, client: admin.tenant_name })}
-          </p>
+          <div className="admin-top">
+            <Wordmark />
+            <p className="who">
+              {t('admin.home.signedIn', { name: admin.name, client: admin.tenant_name })}
+            </p>
+          </div>
           <nav aria-label={t('admin.nav.label')}>
             {MENU.map(([name, pathname]) => (
               <NavLink
@@ -155,19 +159,21 @@ function SignedIn({ admin, choices, onChoicesChanged, signOutButton }) {
               </NavLink>
             ))}
           </nav>
-          <label className="field">
-            {t('admin.filters.site')}
-            <select value={filters.site} onChange={(event) => pickSite(event.target.value)}>
-              <option value="">{t('admin.filters.allSites')}</option>
-              {choices.sites.map((site) => (
-                <option key={site.id} value={site.id}>
-                  {site.active ? site.name : t('admin.filters.inactive', { name: site.name })}
-                </option>
-              ))}
-            </select>
-          </label>
-          <ThemeSwitch />
-          {signOutButton}
+          <div className="admin-tools">
+            <label className="field">
+              {t('admin.filters.site')}
+              <select value={filters.site} onChange={(event) => pickSite(event.target.value)}>
+                <option value="">{t('admin.filters.allSites')}</option>
+                {choices.sites.map((site) => (
+                  <option key={site.id} value={site.id}>
+                    {site.active ? site.name : t('admin.filters.inactive', { name: site.name })}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <ThemeSwitch />
+            {signOutButton}
+          </div>
         </header>
         {admin.recovery_codes_left <= FEW_CODES && (
           <p className="notice">{t('admin.home.fewCodes', { count: admin.recovery_codes_left })}</p>

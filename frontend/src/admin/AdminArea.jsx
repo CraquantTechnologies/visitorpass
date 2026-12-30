@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { adminSession } from '../api/adminSession.js';
 import { AdminLanguageProvider } from '../i18n/LanguageProvider.jsx';
+import Wordmark from '../ui/Wordmark.jsx';
 import EnterCode from './EnterCode.jsx';
 import Frame from './Frame.jsx';
 import NewPassword from './NewPassword.jsx';
@@ -70,5 +71,18 @@ export default function AdminArea() {
     }
   }
 
-  return <AdminLanguageProvider>{show()}</AdminLanguageProvider>;
+  return (
+    <AdminLanguageProvider>
+      {screen.name === 'home' ? (
+        show()
+      ) : (
+        <div className="start">
+          <p className="brand">
+            <Wordmark />
+          </p>
+          {show()}
+        </div>
+      )}
+    </AdminLanguageProvider>
+  );
 }

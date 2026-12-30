@@ -17,6 +17,8 @@ shared part, such as a button or a form, starts with `.guard`. New parts have cl
 `ticket` and `badge`, which only the guard screens use.
 **Why:** The guard, admin and host pages share one page frame and one stylesheet. This way the other two
 keep their look until L3.
+**Note, slice L3 (0022):** The shared look has moved out of `.guard` and now applies to every page. `Icon.jsx`
+and the wordmark have moved to `frontend/src/ui/`.
 
 ## Header and wordmark
 

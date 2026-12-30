@@ -28,8 +28,10 @@ body {
 
 h1 {
   margin: var(--space-3) 0;
-  font-size: 1.5rem;
+  font-size: 1.6rem;
+  font-weight: 800;
   line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 
 h1:focus {
@@ -40,6 +42,7 @@ p {
   margin: var(--space-2) 0;
 }
 
+h1,
 p,
 dd,
 button {
@@ -60,8 +63,10 @@ textarea {
   background: var(--card);
 }
 
+/* Quieter than the one main button of a screen, which is .primary. */
 button {
   margin-top: var(--space-3);
+  border-width: 1px;
   font-weight: 600;
   cursor: pointer;
   touch-action: manipulation; /* no double-tap zoom on fast typing */
@@ -80,6 +85,26 @@ button.primary {
   border-color: var(--accent);
   color: var(--on-accent);
   background: var(--accent);
+  box-shadow: var(--shadow);
+}
+
+/* Takes something away. The quiet one leads to the question, the red one does it. */
+button.danger-text {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+
+button.danger {
+  border-color: var(--bad);
+  color: var(--bad-soft);
+  background: var(--bad);
+}
+
+button:has(> .icon) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
 }
 
 button.link {
@@ -121,13 +146,28 @@ input.code {
 }
 
 .alert p {
+  display: flex;
+  gap: var(--space-2);
   margin: var(--space-3) 0;
   padding: var(--space-3);
-  border: 2px solid var(--bad);
-  border-radius: var(--radius-small);
+  border: 1px solid var(--bad);
+  border-radius: var(--radius);
   font-weight: 600;
   color: var(--bad);
   background: var(--bad-soft);
+}
+
+/* The second value keeps the sign from being read aloud, where the browser knows it. */
+.alert p::before {
+  content: '!';
+  content: '!' / '';
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  text-align: center;
+  color: var(--bad-soft);
+  background: var(--bad);
 }
 
 .tick {
@@ -152,6 +192,26 @@ input.code {
   box-shadow: var(--shadow);
 }
 
+.notice:has(> .icon) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.notice.wait {
+  border-color: var(--wait);
+  color: var(--wait);
+  background: var(--wait-soft);
+  box-shadow: none;
+}
+
+/* A question before something is saved. */
+.notice.ask {
+  margin-top: var(--space-3);
+  border-color: var(--wait);
+  border-left-width: 6px;
+}
+
 .photo {
   display: block;
   max-width: 100%;
@@ -168,7 +228,7 @@ input.code {
   color: var(--muted);
 }
 
-/* The theme and the language, in one line on a 360px phone. */
+/* On a 360px phone the square, the theme and both languages fill one line. */
 .top-bar {
   display: flex;
   flex-wrap: wrap;
@@ -176,8 +236,20 @@ input.code {
   gap: var(--space-2);
 }
 
+.top-bar .wordmark {
+  margin-right: auto;
+}
+
 .top-bar select {
   width: auto;
+}
+
+.top-bar select,
+.top-bar button {
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: var(--space-1) var(--space-2);
+  font-size: 0.9rem;
 }
 
 .language {
@@ -187,7 +259,6 @@ input.code {
 
 .language button {
   width: auto;
-  min-width: 4.5rem;
   margin: 0;
 }
 
@@ -294,11 +365,13 @@ dd {
 
 /* The host's answer: the words say it, the colour only helps. */
 .answer {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   margin-top: var(--space-3);
   padding: var(--space-3);
-  border: 2px solid var(--control);
-  border-radius: var(--radius-small);
+  border: 1px solid var(--control);
+  border-radius: var(--radius);
   overflow-wrap: anywhere;
 }
 
@@ -329,6 +402,7 @@ button[aria-pressed='true'] {
 }
 
 button.choice {
+  justify-content: space-between;
   margin-top: var(--space-1);
   text-align: left;
 }
@@ -367,11 +441,28 @@ ol.card {
   border-bottom: 1px solid var(--border);
 }
 
+.admin-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
 .admin-bar .who {
   font-weight: 600;
 }
 
-.admin nav a,
+.admin-tools {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-2);
+  align-items: end;
+}
+
+.admin-tools > :first-child {
+  grid-column: 1 / -1;
+}
+
 .admin main a {
   display: inline-block;
   padding: var(--space-2) 0;
@@ -379,15 +470,93 @@ ol.card {
   color: var(--accent-text);
 }
 
+.admin main a.button-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--control);
+  border-radius: var(--radius-small);
+  text-decoration: none;
+  background: var(--card);
+}
+
 /* Wraps, so that every item can be seen on a 360px phone. */
 .admin nav {
   display: flex;
   flex-wrap: wrap;
-  column-gap: 1.25rem;
+  gap: var(--space-1);
+  margin: var(--space-2) 0;
 }
 
+.admin nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-small);
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--accent-text);
+}
+
+/* The page that is open. */
 .admin nav a.active {
-  text-decoration-thickness: 4px;
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+/* Every part of a screen is a card. The groups of the settings are cards inside one form. */
+.admin main > section,
+.admin main > form:not(.groups),
+.visit > section,
+.groups section,
+.start main {
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+
+.admin main > section {
+  max-width: 44rem;
+}
+
+.admin section > h2:first-child,
+.start h1 {
+  margin-top: 0;
+}
+
+.admin main > form > :first-child {
+  margin-top: 0;
+}
+
+.start a {
+  color: var(--accent-text);
+}
+
+/* A temporary PIN or a backup code, shown once. */
+.admin main > .code-once {
+  border: 2px solid var(--accent);
+}
+
+.code-once .secret {
+  font-size: 1.75rem;
+  letter-spacing: 0.1em;
+}
+
+.good {
+  font-weight: 600;
+  color: var(--ok);
+}
+
+.start ol.card {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-2) 2.75rem;
 }
 
 .admin h2 {
@@ -434,6 +603,7 @@ ol.card {
 }
 
 .tiles div {
+  position: relative;
   padding: var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -442,7 +612,30 @@ ol.card {
 }
 
 .tiles dt {
+  display: flex;
+  gap: var(--space-2);
   margin: 0;
+}
+
+.tiles dt .icon {
+  color: var(--accent-text);
+}
+
+/* The link of a tile reaches over all of it; one without a link stays plain. */
+.tiles dd a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+.tiles dd a:focus-visible {
+  outline: none;
+}
+
+.tiles dd a:focus-visible::after {
+  outline: 4px solid var(--focus);
+  outline-offset: 2px;
 }
 
 .tiles dd {
@@ -549,52 +742,35 @@ ol.card {
   display: none;
 }
 
-.status {
-  font-weight: 600;
-}
-
-.status.inside,
-.status.left,
-.status.forced_out {
-  display: inline-block;
-  padding: 0.1rem var(--space-2);
-  border-radius: var(--radius-small);
-}
-
-.status.inside {
-  color: var(--ok);
-  background: var(--ok-soft);
-}
-
-.status.left {
-  color: var(--left);
-  background: var(--left-soft);
-}
-
-.status.forced_out {
-  color: var(--bad);
-  background: var(--bad-soft);
-}
-
+/* A line down the left side, with a dot for each event. */
 .timeline {
-  padding-left: 1.5rem;
+  margin: var(--space-3) 0 0;
+  padding: 0 0 0 1.25rem;
+  border-left: 2px solid var(--border);
+  list-style: none;
 }
 
 .timeline li {
-  margin-top: var(--space-2);
+  position: relative;
+  margin-top: var(--space-3);
+}
+
+.timeline li::before {
+  content: '';
+  position: absolute;
+  top: 0.45em;
+  left: calc(-1.25rem - 1px - 0.35rem);
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .timeline small {
   display: block;
 }
 
-/* The guard's screens. All under .guard: the admin and host pages share the parts above. */
-.guard h1 {
-  font-size: 1.6rem;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
+/* Icons, wordmark, badges and tickets: for every page. What only the guard has is under .guard. */
 .icon {
   flex: none;
   width: 1.5em;
@@ -629,19 +805,6 @@ ol.card {
   text-align: center;
 }
 
-/* On a 360px phone the square, the theme and both languages fill one line. */
-.guard .top-bar .wordmark {
-  margin-right: auto;
-}
-
-.guard .top-bar select,
-.guard .top-bar button {
-  min-width: 0;
-  min-height: 2.5rem;
-  padding: var(--space-1) var(--space-2);
-  font-size: 0.9rem;
-}
-
 .gate-line {
   display: flex;
   align-items: center;
@@ -651,23 +814,7 @@ ol.card {
   color: var(--accent-text);
 }
 
-/* Quieter than the one main button of a screen. */
-.guard button {
-  border-width: 1px;
-}
-
-.guard button:has(> .icon) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-}
-
-.guard button.primary {
-  box-shadow: var(--shadow);
-}
-
-.guard button.big {
+button.big {
   min-height: 6rem;
   border-radius: var(--radius-large);
   font-size: 1.4rem;
@@ -686,10 +833,6 @@ ol.card {
 .guard button.row .icon,
 .guard .gates .icon {
   color: var(--accent-text);
-}
-
-.guard button.choice {
-  justify-content: space-between;
 }
 
 .guard form {
@@ -717,44 +860,6 @@ ol.card {
   border-radius: var(--radius);
 }
 
-.guard .alert p {
-  display: flex;
-  gap: var(--space-2);
-  border-width: 1px;
-  border-radius: var(--radius);
-}
-
-/* The second value keeps the sign from being read aloud, where the browser knows it. */
-.guard .alert p::before {
-  content: '!';
-  content: '!' / '';
-  flex: none;
-  width: 1.5em;
-  height: 1.5em;
-  border-radius: 50%;
-  text-align: center;
-  color: var(--bad-soft);
-  background: var(--bad);
-}
-
-.guard .notice.wait {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  border-color: var(--wait);
-  color: var(--wait);
-  background: var(--wait-soft);
-  box-shadow: none;
-}
-
-.guard .answer {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  border-width: 1px;
-  border-radius: var(--radius);
-}
-
 .badge {
   display: inline-flex;
   align-items: center;
@@ -766,9 +871,20 @@ ol.card {
   font-weight: 600;
 }
 
+.badge.ok,
 .badge.inside {
   color: var(--ok);
   background: var(--ok-soft);
+}
+
+.badge.wait {
+  color: var(--wait);
+  background: var(--wait-soft);
+}
+
+.badge.bad {
+  color: var(--bad);
+  background: var(--bad-soft);
 }
 
 .badge.left {
@@ -798,7 +914,7 @@ ol.card {
 }
 
 /* Closer letters would break the line that joins Devanagari letters. */
-.guard h1:lang(hi),
+h1:lang(hi),
 .done:lang(hi) {
   letter-spacing: normal;
 }
@@ -845,8 +961,24 @@ ol.card {
   font-size: 1.1rem;
 }
 
+/* The page behind the host's SMS link: one phone screen, large. */
+.host-page .answer {
+  padding: var(--space-4);
+  border-radius: var(--radius-large);
+  font-size: 1.4rem;
+}
+
+.host-page .answer .icon {
+  width: 2em;
+  height: 2em;
+}
+
+.host-page .ticket + .notice {
+  margin-top: var(--space-3);
+}
+
 @media (max-width: 29.99rem) {
-  .guard .top-bar .word {
+  .top-bar .word {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -872,12 +1004,22 @@ ol.card {
 
   .admin-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: end;
-    gap: 1.5rem;
+    gap: 0 1.5rem;
   }
 
-  .admin-bar .who {
+  .admin-top {
+    flex: 1 0 100%;
+  }
+
+  .admin-bar nav {
     margin-right: auto;
+  }
+
+  .admin-tools {
+    display: flex;
+    gap: var(--space-3);
   }
 
   .admin .actions {
@@ -900,9 +1042,14 @@ ol.card {
   .register {
     display: table;
     width: 100%;
-    border-collapse: collapse;
+    margin-top: var(--space-3);
+    border: 1px solid var(--border);
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: var(--radius);
     font-size: 0.9rem;
     background: var(--card);
+    box-shadow: var(--shadow);
   }
 
   .register thead {
@@ -915,6 +1062,8 @@ ol.card {
 
   .register tr {
     display: table-row;
+    border: 0;
+    background: none;
     box-shadow: none;
   }
 
@@ -922,9 +1071,46 @@ ol.card {
   .register td,
   .register td:empty {
     display: table-cell;
-    padding: var(--space-2);
+    padding: var(--space-2) var(--space-3);
     border-bottom: 1px solid var(--border);
     vertical-align: top;
+  }
+
+  /* Wide enough for a short word in one piece. */
+  .register td {
+    min-width: 5rem;
+  }
+
+  .register tbody th {
+    min-width: 10rem;
+  }
+
+  .register .badge {
+    overflow-wrap: normal;
+  }
+
+  .register tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+
+  /* The heading stays in sight while the page scrolls. */
+  .register thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    border-radius: var(--radius) var(--radius) 0 0;
+    overflow-wrap: normal;
+    color: var(--muted);
+    background: var(--card);
+  }
+
+  .register a {
+    min-height: 2.5rem;
+  }
+
+  .register a,
+  .register button {
+    scroll-margin-top: 4rem;
   }
 
   .register td::before {
@@ -935,5 +1121,6 @@ ol.card {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0 2rem;
+    align-items: start;
   }
 }

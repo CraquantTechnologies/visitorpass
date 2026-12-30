@@ -483,8 +483,10 @@ Phases run in order; frontend wiring for each screen happens alongside the backe
 
 - L1, design tokens and the light and dark theme, frontend only: built (decision 0020)
 - L2, the look of the guard screens, frontend only: built (decision 0021)
-- L3, the look of the admin screens and the host's page: not built yet
-- Later: font files and dashboard charts
+- L3, the look of the admin screens and the host's page, frontend only: built (decision 0022)
+- L4, the dashboard charts: later
+- L5, font files: later
+- Polish slice, after L4: later
 
 **Exit criteria**
 

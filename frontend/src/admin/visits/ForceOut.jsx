@@ -26,7 +26,7 @@ export default function ForceOut({ visit, draft, busy, error, onChange, onSend }
 
   return (
     <form
-      className="notice"
+      className="notice ask"
       autoComplete="off"
       onSubmit={(event) => {
         event.preventDefault();
@@ -39,7 +39,7 @@ export default function ForceOut({ visit, draft, busy, error, onChange, onSend }
           time: clock.formatTime(visit.check_in_at),
         })}
       </p>
-      <p>{t('admin.force.warning')}</p>
+      <p className="notice wait">{t('admin.force.warning')}</p>
       <label className="field">
         {t('otp.reason')}
         <select
@@ -73,7 +73,7 @@ export default function ForceOut({ visit, draft, busy, error, onChange, onSend }
         {error && <p>{tError(error)}</p>}
       </div>
       <div className="actions">
-        <button type="submit" className="primary" disabled={!complete || busy}>
+        <button type="submit" className="danger" disabled={!complete || busy}>
           {busy ? t('common.wait') : t('force.submit')}
         </button>
         <button type="button" disabled={busy} onClick={() => onChange({ open: false })}>

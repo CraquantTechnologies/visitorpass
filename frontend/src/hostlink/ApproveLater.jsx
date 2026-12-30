@@ -28,34 +28,36 @@ export default function ApproveLater({ busy, error, setError, onDecide, onBack }
 
   return (
     <Screen title={t('hostlink.later')} error={error}>
-      {PRESETS.map((minutes) => (
-        <button
-          key={minutes}
-          type="button"
-          aria-pressed={chosen?.preset === minutes}
-          disabled={busy}
-          onClick={() => choose({ preset: minutes, clock: '', time: minutesFrom(minutes) })}
-        >
-          {t(`hostlink.later.${minutes}`)}
-        </button>
-      ))}
-      <label className="field">
-        {t('hostlink.later.pick')}
-        <input
-          type="time"
-          value={chosen?.clock ?? ''}
-          disabled={busy}
-          onChange={({ target: { value } }) =>
-            choose(value ? { preset: null, clock: value, time: nextClockTime(value) } : null)
-          }
-        />
-      </label>
-      <p role="status">
-        {chosen?.time && (
-          <strong>{t('hostlink.answer.approved_from', { time: formatDayTime(chosen.time) })}</strong>
-        )}
-        {chosen && !chosen.time && t('hostlink.later.isNow')}
-      </p>
+      <div className="card">
+        {PRESETS.map((minutes) => (
+          <button
+            key={minutes}
+            type="button"
+            aria-pressed={chosen?.preset === minutes}
+            disabled={busy}
+            onClick={() => choose({ preset: minutes, clock: '', time: minutesFrom(minutes) })}
+          >
+            {t(`hostlink.later.${minutes}`)}
+          </button>
+        ))}
+        <label className="field">
+          {t('hostlink.later.pick')}
+          <input
+            type="time"
+            value={chosen?.clock ?? ''}
+            disabled={busy}
+            onChange={({ target: { value } }) =>
+              choose(value ? { preset: null, clock: value, time: nextClockTime(value) } : null)
+            }
+          />
+        </label>
+        <p role="status">
+          {chosen?.time && (
+            <strong>{t('hostlink.answer.approved_from', { time: formatDayTime(chosen.time) })}</strong>
+          )}
+          {chosen && !chosen.time && t('hostlink.later.isNow')}
+        </p>
+      </div>
       <button type="button" className="primary" disabled={busy || !chosen?.time} onClick={send}>
         {busy ? t('common.wait') : t('hostlink.later.send')}
       </button>

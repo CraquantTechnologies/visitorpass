@@ -8,6 +8,7 @@ import ExportButton from '../ExportButton.jsx';
 import Filters from '../Filters.jsx';
 import { exportProblem, listProblem, toAddress, toBody } from '../filters.js';
 import { ListStatus, MoreButton, RefreshButton } from '../ListParts.jsx';
+import Status from '../Status.jsx';
 import { useFiltered } from '../usePages.js';
 
 /** The visitor register, the newest visit first: cards on a phone, a table on a wide screen. */
@@ -145,11 +146,16 @@ function Line({ visit, to, linkRef, onOpen }) {
       {cell('type', t(`details.type.${visit.visitor_type}`))}
       {cell('gate', `${visit.site_name}, ${visit.gate_name}`)}
       {cell('host', visit.host_name)}
-      {cell('approval', visit.host_name && t(`admin.approval.${visit.approval_state}`))}
+      {cell(
+        'approval',
+        visit.host_name && (
+          <Status of={visit.approval_state}>{t(`admin.approval.${visit.approval_state}`)}</Status>
+        ),
+      )}
       {cell(
         'status',
         <>
-          <span className={`status ${visit.status}`}>{t(`admin.status.${visit.status}`)}</span>
+          <Status of={visit.status}>{t(`admin.status.${visit.status}`)}</Status>
           {visit.closed_by_admin && <small>{t('admin.visits.byAdmin')}</small>}
           {visit.overridden && <small>{t('admin.visits.overridden')}</small>}
         </>,
