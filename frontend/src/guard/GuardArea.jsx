@@ -8,6 +8,7 @@ import { newCheckOut } from './checkout/draft.js';
 import CheckOutFlow from './checkout/CheckOutFlow.jsx';
 import { newEntry } from './entry/draft.js';
 import EntryFlow from './entry/EntryFlow.jsx';
+import GuardBar from './GuardBar.jsx';
 import Home from './Home.jsx';
 import { newInsideList } from './inside/draft.js';
 import WhoIsInside from './inside/WhoIsInside.jsx';
@@ -97,32 +98,44 @@ export default function GuardArea() {
     }
   }
 
-  switch (screen.name) {
-    case 'code':
-      return (
-        <OneTimeCode
-          login={screen.login}
-          onSignedIn={load}
-          onBack={(notice) =>
-            setScreen({ name: 'signIn', notice, entered: screen.login.entered })
-          }
-        />
-      );
-    case 'loading':
-      return <LoadStatus onStatus={showStatus} onPinChangeRequired={changePin} />;
-    case 'changePin':
-      return <ChangePin onChanged={load} onSignedOut={signInAgain} />;
-    case 'gates':
-      return <PickGate notice={screen.notice} onStarted={load} onSignedOut={signInAgain} />;
-    case 'onShift':
-      return onShift(screen.status);
-    default:
-      return (
-        <SignIn
-          notice={screen.notice}
-          entered={screen.entered}
-          onPinAccepted={(login) => setScreen({ name: 'code', login })}
-        />
-      );
+  function current() {
+    switch (screen.name) {
+      case 'code':
+        return (
+          <OneTimeCode
+            login={screen.login}
+            onSignedIn={load}
+            onBack={(notice) =>
+              setScreen({ name: 'signIn', notice, entered: screen.login.entered })
+            }
+          />
+        );
+      case 'loading':
+        return <LoadStatus onStatus={showStatus} onPinChangeRequired={changePin} />;
+      case 'changePin':
+        return <ChangePin onChanged={load} onSignedOut={signInAgain} />;
+      case 'gates':
+        return <PickGate notice={screen.notice} onStarted={load} onSignedOut={signInAgain} />;
+      case 'onShift':
+        return onShift(screen.status);
+      default:
+        return (
+          <SignIn
+            notice={screen.notice}
+            entered={screen.entered}
+            onPinAccepted={(login) => setScreen({ name: 'code', login })}
+          />
+        );
+    }
   }
+
+  return (
+    <div className="guard">
+      <GuardBar
+        brand={screen.name !== 'signIn'}
+        gateName={screen.name === 'onShift' ? screen.status.shift.gate_name : null}
+      />
+      {current()}
+    </div>
+  );
 }

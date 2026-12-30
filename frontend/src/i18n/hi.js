@@ -129,6 +129,11 @@ export default {
   'pass.time': 'समय',
   'pass.next': 'अगला विज़िटर',
   'pass.home': 'होम',
+  // Draft: these four still need a Hindi reader.
+  'pass.mobile': 'मोबाइल',
+  'pass.checkInTime': 'चेक-इन का समय',
+  'badge.inside': 'अंदर',
+  'badge.left': 'बाहर',
 
   // The texts of slice 4b (host.*, approval.*, waiting.*, home.waiting, error.host_unavailable) and
   // slice 4c (hostlink.*, time.*) still need a Hindi reader.

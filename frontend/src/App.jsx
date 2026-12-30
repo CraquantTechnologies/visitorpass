@@ -9,8 +9,9 @@ import ThemeSwitch from './theme/ThemeSwitch.jsx';
 export default function App() {
   return (
     <>
-      {/* The admin area is in English only for now, and has the theme in its own header. */}
+      {/* The guard and admin areas have headers of their own. */}
       <Routes>
+        <Route path="/guard/*" element={null} />
         <Route path="/admin/*" element={null} />
         <Route
           path="*"

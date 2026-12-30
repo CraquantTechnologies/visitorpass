@@ -127,6 +127,10 @@ export default {
   'pass.time': 'Time',
   'pass.next': 'Next visitor',
   'pass.home': 'Home',
+  'pass.mobile': 'Mobile',
+  'pass.checkInTime': 'Check-in time',
+  'badge.inside': 'Inside',
+  'badge.left': 'Left',
 
   'host.title': 'Whom to meet?',
   'host.none': 'No host',

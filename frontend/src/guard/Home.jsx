@@ -1,4 +1,5 @@
 import { useLanguage } from '../i18n/context.js';
+import Icon from './Icon.jsx';
 import Screen from './Screen.jsx';
 import SignOutButton from './SignOutButton.jsx';
 
@@ -6,19 +7,23 @@ export default function Home({ status, onNewVisitor, onCheckOut, onInside, onWai
   const { t, formatTime } = useLanguage();
   return (
     <Screen title={t('home.title')}>
-      <button type="button" className="primary" onClick={onNewVisitor}>
+      <button type="button" className="primary big" onClick={onNewVisitor}>
+        <Icon name="add" />
         {t('home.newVisitor')}
       </button>
-      <button type="button" onClick={onCheckOut}>
+      <button type="button" className="row" onClick={onCheckOut}>
+        <Icon name="leave" />
         {t('home.checkOut')}
       </button>
-      <button type="button" onClick={onInside}>
+      <button type="button" className="row" onClick={onInside}>
+        <Icon name="people" />
         {t('home.inside')}
       </button>
-      <button type="button" onClick={onWaiting}>
+      <button type="button" className="row" onClick={onWaiting}>
+        <Icon name="clock" />
         {t('home.waiting')}
       </button>
-      <dl>
+      <dl className="card">
         <dt>{t('home.guard')}</dt>
         <dd>{status.name}</dd>
         <dt>{t('home.gate')}</dt>
