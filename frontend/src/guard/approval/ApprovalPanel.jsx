@@ -1,4 +1,13 @@
 import { useLanguage } from '../../i18n/context.js';
+import Icon from '../Icon.jsx';
+
+const ICONS = {
+  pending: 'clock',
+  approved: 'check',
+  approved_from: 'clock',
+  rejected: 'cross',
+  expired: 'clock',
+};
 
 /** The state of a request in words. Also on the cards of the list. */
 export function ApprovalState({ approval }) {
@@ -6,7 +15,8 @@ export function ApprovalState({ approval }) {
   const time = approval.state === 'approved_from' ? formatWaitTime(approval.approve_from) : '';
   return (
     <strong className={`answer ${approval.state}`}>
-      {t(`approval.state.${approval.state}`, { time })}
+      {approval.state in ICONS && <Icon name={ICONS[approval.state]} />}
+      <span>{t(`approval.state.${approval.state}`, { time })}</span>
     </strong>
   );
 }

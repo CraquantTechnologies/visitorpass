@@ -1,4 +1,5 @@
 import { useLanguage } from '../../i18n/context.js';
+import Badge from '../Badge.jsx';
 import Screen from '../Screen.jsx';
 import { InsideSince } from './AlreadyInside.jsx';
 import StepButtons from './StepButtons.jsx';
@@ -31,6 +32,7 @@ export default function PickVisitor({ entry, go, cancel, onCheckOut }) {
               <div className="card">
                 <strong>{visitor.name}</strong>
                 {visitor.company && <small>{visitor.company}</small>}
+                <Badge state="inside" />
                 <InsideSince inside={visitor.inside} />
                 <button
                   type="button"

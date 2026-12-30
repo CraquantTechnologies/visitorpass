@@ -2,6 +2,7 @@ import { useLanguage } from '../../i18n/context.js';
 import PhotoPreview from '../entry/PhotoPreview.jsx';
 import StepButtons from '../entry/StepButtons.jsx';
 import Screen from '../Screen.jsx';
+import Ticket, { TicketFact } from '../Ticket.jsx';
 import { useAction } from '../useAction.js';
 
 const MINUTE_MS = 60_000;
@@ -37,33 +38,17 @@ export default function Confirm({ draft, go, cancel, onLoadPhoto, onCheckOut, on
     <Screen title={t('out.confirm')} error={error}>
       <EntryPhoto photo={draft.entryPhotos[visit.visit_id]} onLoad={onLoadPhoto} />
       <p>{t('out.compare')}</p>
-      <dl>
-        <dt>{t('details.name')}</dt>
-        <dd>{visit.visitor_name}</dd>
-        {visit.visitor_company && (
-          <>
-            <dt>{t('details.company')}</dt>
-            <dd>{visit.visitor_company}</dd>
-          </>
-        )}
-        <dt>{t('details.type')}</dt>
-        <dd>{t(`details.type.${visit.visitor_type}`)}</dd>
-        <dt>{t('out.entryGate')}</dt>
-        <dd>{visit.gate_name}</dd>
-        <dt>{t('out.since')}</dt>
-        <dd>
+      <Ticket name={visit.visitor_name} company={visit.visitor_company} state="inside">
+        <TicketFact label={t('details.type')}>{t(`details.type.${visit.visitor_type}`)}</TicketFact>
+        <TicketFact label={t('out.entryGate')}>{visit.gate_name}</TicketFact>
+        <TicketFact label={t('out.since')}>
           <time dateTime={visit.check_in_at}>{formatTime(visit.check_in_at)}</time>
           {/* Below 0 the phone's clock is wrong. */}
           {minutes >= 0 &&
             ` (${t('out.duration', { hours: Math.floor(minutes / 60), minutes: minutes % 60 })})`}
-        </dd>
-        {visit.host_name && (
-          <>
-            <dt>{t('out.host')}</dt>
-            <dd>{visit.host_name}</dd>
-          </>
-        )}
-      </dl>
+        </TicketFact>
+        {visit.host_name && <TicketFact label={t('out.host')}>{visit.host_name}</TicketFact>}
+      </Ticket>
       <button type="button" className="primary" disabled={busy} onClick={submit}>
         {busy ? t('common.wait') : t('out.submit')}
       </button>

@@ -544,6 +544,34 @@ it('nothing personal reaches the console, a URL or browser storage', async () =>
   }
 });
 
+it('the pass shows only the end of the mobile, and nothing of it stays for the next visitor', async () => {
+  const spies = ['log', 'info', 'warn', 'error', 'debug'].map((name) =>
+    vi.spyOn(console, name).mockImplementation(() => {}),
+  );
+  const { user, container } = await toDetails();
+  await user.type(screen.getByLabelText('Company (optional)'), 'Nair Tools');
+  await user.click(button('Check in'));
+  await heading('Visitor pass');
+  for (const shown of ['Nair Tools', 'Service', '•••• 1234']) {
+    expect(screen.getByText(shown)).toBeVisible();
+  }
+  expect(container.innerHTML).not.toContain(MOBILE);
+
+  await user.click(button('Next visitor'));
+  await heading('Visitor’s mobile');
+  expect(screen.getByLabelText('Mobile number')).toHaveValue('');
+  const outside = [
+    ...spies.flatMap((spy) => spy.mock.calls.flat().map(String)),
+    ...api.calls.map((call) => call.url),
+    JSON.stringify([{ ...localStorage }, { ...sessionStorage }, window.history.state]),
+    window.location.href,
+  ].join('\n');
+  for (const secret of ['Nair', 'Service', '1234']) {
+    expect(container.innerHTML).not.toContain(secret);
+    expect(outside).not.toContain(secret);
+  }
+});
+
 it('the placeholder notice exists in both languages and has a valid version', () => {
   expect(CONSENT_VERSION).toMatch(/^[A-Za-z0-9._-]{1,32}$/);
   expect(CONSENT_TEXT.en).not.toBe('');

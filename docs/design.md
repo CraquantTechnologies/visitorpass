@@ -383,8 +383,11 @@ New screens after the review: shift start (pick a gate) and end, profile picker,
 | Visitor's photo | The notice and its tick box, then the phone's camera, a preview and "Take again" |
 | Visitor's details | Name, company, visitor type, purpose, optional ID type and last 4 characters, optional host, and "Check in" |
 | Whom to meet? | Opened from the host button on the details, and goes back to them. Search by name, or "No host" |
-| Visitor pass | "Checked in", name, photo, gate and time, then "Next visitor". With a host also the state of the approval, the host's note, the SMS status and "Send the link again" |
+| Visitor pass | "Checked in" and a ticket: photo, name, company and the "Inside" badge, then host, purpose, the last 4 digits of the mobile, check-in time and gate. The mobile, company and purpose come only from the entry in memory. Then "Next visitor". With a host also the state of the approval, the host's note, the SMS status and "Send the link again" |
 | Waiting for host | The requests for visitors still inside, one state at a time, opening on those that wait. Each opens a screen with the host's answer |
+| Checked out | "Checked out" and a ticket: name, company and the "Left" badge, then exit gate and time. Then "Check out another" |
+
+Under the header, every screen during a shift names the gate. A status always has a word and an icon, never only a colour: "Inside" is a green badge and "Left" a grey one; approved is green, waiting, "wait until" and expired are amber, and rejected is red. The card confirmed before a check-out is a ticket as well. See decision 0021.
 
 **Admin screens (slices 5a, 5b-1, 5b-2 and 5c-1 to 5c-3, under `/admin`)**
 
@@ -479,7 +482,9 @@ Phases run in order; frontend wiring for each screen happens alongside the backe
 **Look slices**
 
 - L1, design tokens and the light and dark theme, frontend only: built (decision 0020)
-- Later: font files, dashboard charts and the restyled screens
+- L2, the look of the guard screens, frontend only: built (decision 0021)
+- L3, the look of the admin screens and the host's page: not built yet
+- Later: font files and dashboard charts
 
 **Exit criteria**
 

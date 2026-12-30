@@ -1,4 +1,5 @@
 import { useLanguage } from '../i18n/context.js';
+import Badge from './Badge.jsx';
 
 /** Who is inside, in a few lines. Never the mobile. */
 export default function VisitSummary({ visit }) {
@@ -11,6 +12,7 @@ export default function VisitSummary({ visit }) {
       <small>
         {visit.gate_name} · <time dateTime={visit.check_in_at}>{formatTime(visit.check_in_at)}</time>
       </small>
+      <Badge state="inside" />
     </>
   );
 }

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { send } from '../api/client.js';
 import { useLanguage } from '../i18n/context.js';
 import { deviceId, savedTenantCode } from './device.js';
+import { Wordmark } from './GuardBar.jsx';
 import PinPad, { PIN_LENGTH } from './PinPad.jsx';
 import Screen from './Screen.jsx';
 import { useAction } from './useAction.js';
@@ -50,30 +51,35 @@ export default function SignIn({ notice, entered, onPinAccepted }) {
   }
 
   return (
-    <Screen title={t('signIn.title')} error={error}>
-      <form onSubmit={submit} autoComplete="off">
-        <label className="field">
-          {t('signIn.tenantCode')}
-          <input
-            {...codeField}
-            value={tenantCode}
-            onChange={(event) => setTenantCode(event.target.value)}
-          />
-        </label>
-        <label className="field">
-          {t('signIn.userCode')}
-          <input
-            {...codeField}
-            value={userCode}
-            onChange={(event) => setUserCode(event.target.value)}
-          />
-        </label>
-        <PinPad label={t('signIn.pin')} value={pin} onChange={setPin} disabled={busy} />
-        <button type="submit" className="primary" disabled={!complete || busy}>
-          {busy ? t('common.wait') : t('signIn.submit')}
-        </button>
-      </form>
-      <p className="hint">{t('signIn.needsNetwork')}</p>
-    </Screen>
+    <>
+      <p className="brand">
+        <Wordmark />
+      </p>
+      <Screen title={t('signIn.title')} error={error}>
+        <form onSubmit={submit} autoComplete="off">
+          <label className="field">
+            {t('signIn.tenantCode')}
+            <input
+              {...codeField}
+              value={tenantCode}
+              onChange={(event) => setTenantCode(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            {t('signIn.userCode')}
+            <input
+              {...codeField}
+              value={userCode}
+              onChange={(event) => setUserCode(event.target.value)}
+            />
+          </label>
+          <PinPad label={t('signIn.pin')} value={pin} onChange={setPin} disabled={busy} />
+          <button type="submit" className="primary" disabled={!complete || busy}>
+            {busy ? t('common.wait') : t('signIn.submit')}
+          </button>
+        </form>
+        <p className="hint">{t('signIn.needsNetwork')}</p>
+      </Screen>
+    </>
   );
 }

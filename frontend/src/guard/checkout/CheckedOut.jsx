@@ -1,22 +1,23 @@
 import { useLanguage } from '../../i18n/context.js';
+import Icon from '../Icon.jsx';
 import Screen from '../Screen.jsx';
+import Ticket, { TicketFact } from '../Ticket.jsx';
 
 export default function CheckedOut({ draft, gateName, onResume, onNext, onHome }) {
   const { t, formatTime } = useLanguage();
   const time = draft.closed.check_out_at;
   return (
     <Screen title={t('out.title')}>
-      <p className="checked-in">{t('out.done')}</p>
-      <dl>
-        <dt>{t('details.name')}</dt>
-        <dd>{draft.visit.visitor_name}</dd>
-        <dt>{t('out.exitGate')}</dt>
-        <dd>{gateName}</dd>
-        <dt>{t('pass.time')}</dt>
-        <dd>
+      <p className="done">
+        <Icon name="check" />
+        {t('out.done')}
+      </p>
+      <Ticket name={draft.visit.visitor_name} company={draft.visit.visitor_company} state="left">
+        <TicketFact label={t('out.exitGate')}>{gateName}</TicketFact>
+        <TicketFact label={t('pass.time')}>
           <time dateTime={time}>{formatTime(time)}</time>
-        </dd>
-      </dl>
+        </TicketFact>
+      </Ticket>
       {onResume && (
         <button type="button" className="primary" onClick={onResume}>
           {t('out.resume')}

@@ -2,6 +2,7 @@ import { useRef } from 'react';
 
 import { sendSignedIn } from '../../api/session.js';
 import { useLanguage } from '../../i18n/context.js';
+import Icon from '../Icon.jsx';
 import PhotoPreview from './PhotoPreview.jsx';
 import { reencodePhoto } from './reencode.js';
 
@@ -86,6 +87,7 @@ export default function CameraPhoto({
         disabled={!enabled || busy}
         onClick={() => input.current.click()}
       >
+        <Icon name="camera" />
         {t(draft.photo ? 'photo.retake' : 'photo.take')}
       </button>
     </>
