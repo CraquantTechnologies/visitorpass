@@ -1,6 +1,7 @@
 import { useLanguage } from '../../i18n/context.js';
 import { RowTable, Time } from '../ListParts.jsx';
 import OpenVisit from '../OpenVisit.jsx';
+import Status from '../Status.jsx';
 
 /** The requests to hosts, the newest first. */
 export default function Approvals({ rows }) {
@@ -14,7 +15,7 @@ export default function Approvals({ rows }) {
       keyOf={(row) => row.visit_id}
       columns={[
         [t('admin.visit.asked'), (row) => <Time at={row.requested_at} />],
-        [t('admin.visits.approval'), (row) => t(`admin.approval.${row.state}`)],
+        [t('admin.visits.approval'), (row) => <Status of={row.state}>{t(`admin.approval.${row.state}`)}</Status>],
         [t('admin.visits.host'), (row) => row.host_name],
         [t('admin.visit.guard'), (row) => row.guard_name],
         [t('admin.filters.site'), (row) => row.site_name],

@@ -6,6 +6,7 @@ import Screen from '../../guard/Screen.jsx';
 import { useAction } from '../../guard/useAction.js';
 import { useLanguage } from '../../i18n/context.js';
 import { useAdmin } from '../context.js';
+import Status from '../Status.jsx';
 import { useLoad } from '../useLoad.js';
 import ForceOut, { NEW_FORCE_OUT } from './ForceOut.jsx';
 import Timeline from './Timeline.jsx';
@@ -120,7 +121,7 @@ export default function VisitDetail({ id, onClosed }) {
               />
             )}
             {isOpen && !asking && (
-              <button type="button" onClick={() => change({ open: true })}>
+              <button type="button" className="danger-text" onClick={() => change({ open: true })}>
                 {t('force.title')}
               </button>
             )}
@@ -190,7 +191,9 @@ function Exit({ visit, children }) {
   return (
     <Section title={t('admin.visit.exit')}>
       <dl>
-        <Fact label={t('admin.visits.status')}>{t(`admin.status.${visit.status}`)}</Fact>
+        <Fact label={t('admin.visits.status')}>
+          <Status of={visit.status}>{t(`admin.status.${visit.status}`)}</Status>
+        </Fact>
         <Fact label={t('admin.visits.checkOut')}>
           {visit.check_out_at && clock.formatTime(visit.check_out_at)}
         </Fact>
@@ -241,7 +244,9 @@ function Approval({ approval }) {
       <dl>
         <Fact label={t('out.host')}>{approval.host_name}</Fact>
         <Fact label={t('admin.visits.approval')}>
-          {t(`approval.state.${approval.state}`, { time: time(approval.approve_from) })}
+          <Status of={approval.state}>
+            {t(`approval.state.${approval.state}`, { time: time(approval.approve_from) })}
+          </Status>
         </Fact>
         <Fact label={t('admin.visit.asked')}>{time(approval.requested_at)}</Fact>
         <Fact label={t('admin.visit.answered')}>{time(approval.decided_at)}</Fact>

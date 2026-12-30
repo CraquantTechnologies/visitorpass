@@ -4,9 +4,11 @@ import { send } from '../api/client.js';
 import Screen from '../guard/Screen.jsx';
 import { useAction } from '../guard/useAction.js';
 import { useLanguage } from '../i18n/context.js';
+import Icon from '../ui/Icon.jsx';
 import Request from './Request.jsx';
 
 const ANSWERS = new Set(['approved', 'approved_from', 'rejected']);
+const ICONS = { approved: 'check', approved_from: 'clock', rejected: 'cross' };
 // Nothing on this page can help any more; each has its own text with a next step.
 const FINAL = new Set([
   'link_not_found',
@@ -116,7 +118,10 @@ function Problem({ code }) {
   const { t } = useLanguage();
   return (
     <Screen title={t('hostlink.problem')}>
-      <p className="notice">{t(`hostlink.problem.${code}`)}</p>
+      <p className="notice wait">
+        <Icon name="clock" />
+        <span>{t(`hostlink.problem.${code}`)}</span>
+      </p>
     </Screen>
   );
 }
@@ -128,7 +133,8 @@ function Answer({ answer }) {
   return (
     <Screen title={t('hostlink.answer')}>
       <strong className={`answer ${answer.state}`}>
-        {answer.earlier ? t('hostlink.answer.earlier', { answer: words }) : words}
+        <Icon name={ICONS[answer.state]} />
+        <span>{answer.earlier ? t('hostlink.answer.earlier', { answer: words }) : words}</span>
       </strong>
       <p>{t('hostlink.answer.done')}</p>
     </Screen>

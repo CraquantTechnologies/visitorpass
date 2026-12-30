@@ -8,6 +8,7 @@ import { useLanguage } from '../../i18n/context.js';
 import { useAdmin } from '../context.js';
 import { hostError, stateOf } from '../hosts/hosts.js';
 import Question from '../hosts/Question.jsx';
+import Status from '../Status.jsx';
 import { useLoad } from '../useLoad.js';
 import EditGuard from './EditGuard.jsx';
 
@@ -103,7 +104,7 @@ export default function Guard({ id, newPin, onPin, onSaved }) {
 function Code({ kind, code }) {
   const { t } = useLanguage();
   return (
-    <section className="notice">
+    <section className="notice code-once">
       <h2>{t(`admin.guards.${kind}.title`)}</h2>
       <p className="secret">
         <strong>{code}</strong>
@@ -209,19 +210,23 @@ function OnOff({ guard, busy, onSave, onOff }) {
   return (
     <section>
       <h2>{t('admin.hosts.state')}</h2>
-      <p>{stateOf(t, guard)}</p>
+      <p>
+        <Status of={guard.active ? 'active' : 'off'}>{stateOf(t, guard)}</Status>
+      </p>
       {asking ? (
         <Question
           key={String(asking.last)}
           text={asking.last ? `${ask} ${t('admin.guards.lastWarning')}` : ask}
           yes={t(asking.last ? 'admin.guards.switchOff.anyway' : `admin.hosts.${action}.yes`)}
           busy={busy}
+          danger={guard.active}
           onYes={change}
           onCancel={() => setAsking(null)}
         />
       ) : (
         <button
           type="button"
+          className={guard.active ? 'danger-text' : undefined}
           disabled={busy}
           onClick={() => setAsking({ last: guard.active && guard.last_active_at_site })}
         >

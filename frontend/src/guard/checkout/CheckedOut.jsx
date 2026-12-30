@@ -1,5 +1,5 @@
 import { useLanguage } from '../../i18n/context.js';
-import Icon from '../Icon.jsx';
+import Icon from '../../ui/Icon.jsx';
 import Screen from '../Screen.jsx';
 import Ticket, { TicketFact } from '../Ticket.jsx';
 

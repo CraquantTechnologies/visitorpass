@@ -117,7 +117,7 @@ function Form({ loaded }) {
       <p className="hint">{t('admin.settings.inAudit')}</p>
       <form
         ref={form}
-        className="host-form"
+        className="host-form groups"
         autoComplete="off"
         onSubmit={(event) => {
           event.preventDefault();
@@ -181,7 +181,7 @@ function Form({ loaded }) {
 function ChangedByOthers({ changed }) {
   const { t } = useLanguage();
   return (
-    <div className="notice">
+    <div className="notice ask">
       <p>{t('admin.settings.changedByOthers')}</p>
       <ul>
         {changed.map(([name, from, to]) => (

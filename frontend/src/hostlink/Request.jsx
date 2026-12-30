@@ -2,6 +2,7 @@ import { useState } from 'react';
 
 import Screen from '../guard/Screen.jsx';
 import { useLanguage } from '../i18n/context.js';
+import Icon from '../ui/Icon.jsx';
 import ApproveLater from './ApproveLater.jsx';
 import Reject from './Reject.jsx';
 
@@ -19,44 +20,59 @@ export default function Request({ view, busy, error, setError, onDecide }) {
   if (step === 'reject') return <Reject {...common} />;
 
   const facts = [
-    ['pass.name', view.visitor_name],
-    ['details.company', view.visitor_company],
     ['details.purpose', view.purpose],
     ['hostlink.site', view.site_name],
     ['home.gate', view.gate_name],
   ];
   return (
     <Screen title={t('hostlink.title')} error={error}>
-      <dl>
-        {facts.map(
-          ([label, value]) =>
-            value && (
-              <div key={label}>
-                <dt>{t(label)}</dt>
-                <dd>{value}</dd>
-              </div>
-            ),
-        )}
-        <dt>{t('hostlink.requestedAt')}</dt>
-        <dd>
-          <time dateTime={view.requested_at}>{formatWaitTime(view.requested_at)}</time>
-        </dd>
-      </dl>
+      <div className="ticket">
+        <div className="holder">
+          <strong>{view.visitor_name}</strong>
+          {view.visitor_company && <small>{view.visitor_company}</small>}
+        </div>
+        <dl>
+          {facts.map(
+            ([label, value]) =>
+              value && (
+                <div key={label}>
+                  <dt>{t(label)}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ),
+          )}
+          <div>
+            <dt>{t('hostlink.requestedAt')}</dt>
+            <dd>
+              <time dateTime={view.requested_at}>{formatWaitTime(view.requested_at)}</time>
+            </dd>
+          </div>
+        </dl>
+      </div>
       <p className="notice">
-        {t('hostlink.validUntil', { time: formatWaitTime(view.expires_at) })}
+        <Icon name="clock" />
+        <span>{t('hostlink.validUntil', { time: formatWaitTime(view.expires_at) })}</span>
       </p>
       <button
         type="button"
-        className="primary"
+        className="primary big"
         disabled={busy}
         onClick={() => onDecide('approve')}
       >
+        <Icon name="check" />
         {busy ? t('common.wait') : t('hostlink.approve')}
       </button>
       <button type="button" disabled={busy} onClick={() => go('later')}>
+        <Icon name="clock" />
         {t('hostlink.later')}
       </button>
-      <button type="button" disabled={busy} onClick={() => go('reject')}>
+      <button
+        type="button"
+        className="danger-text"
+        disabled={busy}
+        onClick={() => go('reject')}
+      >
+        <Icon name="cross" />
         {t('hostlink.reject')}
       </button>
     </Screen>

@@ -57,8 +57,8 @@ background to the contrast test in `frontend/src/theme/theme.test.jsx`. If you c
 `frontend/index.html` and `frontend/src/theme/theme.js` too. `make test-frontend` fails if
 these copies differ or a listed pair is hard to read.
 
-In `frontend/src/styles.css`, a rule that changes a shared part only for the guard screens starts with
-`.guard`, so the admin and host pages stay as they are (`docs/decisions/0021-guard-screens-look.md`).
+All pages share one look in `frontend/src/styles.css`; only a rule for the guard screens alone starts with
+`.guard` (`docs/decisions/0022-admin-and-host-look.md`).
 
 The dropdown offers System, Light and Dark. The browser stores only `light` or `dark`; System removes the
 value. The reasons are in `docs/decisions/0020-design-tokens-and-theme.md`.

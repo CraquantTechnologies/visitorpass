@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { adminSession } from '../../api/adminSession.js';
 import Screen from '../../guard/Screen.jsx';
 import { useLanguage } from '../../i18n/context.js';
+import Icon from '../../ui/Icon.jsx';
 import { addDays } from '../clock.js';
 import { useAdmin } from '../context.js';
 import { REGISTER_DAYS } from '../filters.js';
@@ -40,6 +41,15 @@ export default function Dashboard({ site }) {
   );
 }
 
+const ICONS = {
+  visits_today: 'people',
+  inside_now: 'person',
+  check_outs_today: 'leave',
+  forced_outs_today: 'cross',
+  pending_approvals: 'clock',
+  overrides_today: 'next',
+};
+
 function Numbers({ data, site }) {
   const { t } = useLanguage();
   // The same rows as each number counts. The register goes by the check-in, so it has no list of
@@ -61,7 +71,10 @@ function Numbers({ data, site }) {
     <dl className="tiles">
       {tiles.map(([name, link]) => (
         <div key={name}>
-          <dt>{t(`admin.dashboard.${name}`)}</dt>
+          <dt>
+            <Icon name={ICONS[name]} />
+            {t(`admin.dashboard.${name}`)}
+          </dt>
           <dd>
             {link ? <Link to={link}>{formatCount(data[name])}</Link> : formatCount(data[name])}
           </dd>

@@ -2,7 +2,7 @@ import { useRef } from 'react';
 
 import { sendSignedIn } from '../../api/session.js';
 import { useLanguage } from '../../i18n/context.js';
-import Icon from '../Icon.jsx';
+import Icon from '../../ui/Icon.jsx';
 import PhotoPreview from './PhotoPreview.jsx';
 import { reencodePhoto } from './reencode.js';
 

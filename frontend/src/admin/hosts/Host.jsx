@@ -5,6 +5,7 @@ import { adminSession } from '../../api/adminSession.js';
 import { useAction } from '../../guard/useAction.js';
 import Screen from '../../guard/Screen.jsx';
 import { useLanguage } from '../../i18n/context.js';
+import Status from '../Status.jsx';
 import { useLoad } from '../useLoad.js';
 import DuplicateMobile from './DuplicateMobile.jsx';
 import HostFields, { MobileField } from './HostFields.jsx';
@@ -155,17 +156,25 @@ function OnOff({ host, busy, onSave }) {
   return (
     <section>
       <h2>{t('admin.hosts.state')}</h2>
-      <p>{stateOf(t, host)}</p>
+      <p>
+        <Status of={host.active ? 'active' : 'off'}>{stateOf(t, host)}</Status>
+      </p>
       {asking ? (
         <Question
           text={t(`admin.hosts.${action}.ask`, { name: host.name })}
           yes={t(`admin.hosts.${action}.yes`)}
           busy={busy}
+          danger={host.active}
           onYes={() => onSave({ active: !host.active }, () => setAsking(false))}
           onCancel={() => setAsking(false)}
         />
       ) : (
-        <button type="button" disabled={busy} onClick={() => setAsking(true)}>
+        <button
+          type="button"
+          className={host.active ? 'danger-text' : undefined}
+          disabled={busy}
+          onClick={() => setAsking(true)}
+        >
           {t(`admin.hosts.${action}`)}
         </button>
       )}

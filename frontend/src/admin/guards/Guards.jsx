@@ -2,11 +2,13 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import Screen from '../../guard/Screen.jsx';
 import { useLanguage } from '../../i18n/context.js';
+import Icon from '../../ui/Icon.jsx';
 import { useAdmin } from '../context.js';
 import { readGuardFilters, toHostAddress } from '../filters.js';
 import { lastDigits, stateOf } from '../hosts/hosts.js';
 import { ListStatus, MoreButton, RefreshButton, RowTable } from '../ListParts.jsx';
 import SearchFilters from '../SearchFilters.jsx';
+import Status from '../Status.jsx';
 import { useFiltered } from '../usePages.js';
 import { siteName } from './guards.js';
 import GuardTabs from './GuardTabs.jsx';
@@ -45,7 +47,10 @@ export default function Guards({ pages, typed, onTyped }) {
     <Screen title={t('admin.guards.title')} error={shown.error}>
       <GuardTabs />
       <p>
-        <Link to={{ pathname: '/admin/guards/new', search: address }}>{t('admin.guards.add')}</Link>
+        <Link className="button-link" to={{ pathname: '/admin/guards/new', search: address }}>
+          <Icon name="add" />
+          {t('admin.guards.add')}
+        </Link>
       </p>
       <SearchFilters
         kind="guards"
@@ -77,7 +82,7 @@ export default function Guards({ pages, typed, onTyped }) {
             [t('admin.hosts.mobile'), (guard) => lastDigits(t, guard)],
             [
               t('admin.hosts.state'),
-              (guard) => <span className="status">{stateOf(t, guard)}</span>,
+              (guard) => <Status of={guard.active ? 'active' : 'off'}>{stateOf(t, guard)}</Status>,
             ],
           ]}
         />

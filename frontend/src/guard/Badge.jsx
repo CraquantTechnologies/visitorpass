@@ -1,5 +1,5 @@
 import { useLanguage } from '../i18n/context.js';
-import Icon from './Icon.jsx';
+import Icon from '../ui/Icon.jsx';
 
 const ICONS = { inside: 'person', left: 'leave' };
 

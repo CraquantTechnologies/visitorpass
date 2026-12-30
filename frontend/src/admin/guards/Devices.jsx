@@ -10,6 +10,7 @@ import { useAdmin } from '../context.js';
 import { PHONE_STATES, readGuardFilters, toHostAddress } from '../filters.js';
 import Question from '../hosts/Question.jsx';
 import { ListStatus, MoreButton, RefreshButton, RowTable, Time } from '../ListParts.jsx';
+import Status from '../Status.jsx';
 import { useFiltered } from '../usePages.js';
 import { phoneOf, siteName } from './guards.js';
 import GuardTabs from './GuardTabs.jsx';
@@ -71,6 +72,7 @@ export default function Devices({ pages }) {
           text={t('admin.devices.block.ask', { phone: phoneOf(asking), name: who(asking) })}
           yes={t('admin.devices.block.yes')}
           busy={busy}
+          danger
           onYes={block}
           onCancel={() => setAsking(null)}
         />
@@ -91,9 +93,9 @@ export default function Devices({ pages }) {
             [
               t('admin.devices.state'),
               (device) => (
-                <span className="status">
+                <Status of={device.revoked_at ? 'blocked' : 'active'}>
                   {t(device.revoked_at ? 'admin.devices.blocked' : 'admin.devices.open')}
-                </span>
+                </Status>
               ),
             ],
             [
@@ -102,6 +104,7 @@ export default function Devices({ pages }) {
                 !device.revoked_at && (
                   <button
                     type="button"
+                    className="danger-text"
                     disabled={busy}
                     aria-label={t('admin.devices.blockOne', { phone: phoneOf(device) })}
                     onClick={() => {

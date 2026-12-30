@@ -166,6 +166,8 @@ describe('the stylesheets', () => {
     const pairs = [
       ...['page', 'card', 'pressed'].flatMap((paper) => [`text ${paper}`, `accent-text ${paper}`]),
       ...['muted page', 'muted card', 'on-accent accent', 'card ok'],
+      // Danger: the text of a quiet button, and of the red one.
+      ...['bad card', 'bad page', 'bad-soft bad'],
       ...['ok', 'wait', 'bad', 'left'].map((name) => `${name} ${name}-soft`),
     ];
     for (const selector of [':root', ":root[data-theme='dark']"]) {

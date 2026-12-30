@@ -18,18 +18,20 @@ export default function Reject({ busy, error, onDecide, onBack }) {
 
   return (
     <Screen title={t('hostlink.reject')} error={error}>
-      <label className="field">
-        {t('entry.optional', { label: t('hostlink.note') })}
-        <textarea
-          rows={3}
-          maxLength={NOTE_MAX}
-          autoComplete="off"
-          value={note}
-          disabled={busy}
-          onChange={(event) => setNote(event.target.value)}
-        />
-      </label>
-      <button type="button" className="primary" disabled={busy} onClick={send}>
+      <div className="card">
+        <label className="field">
+          {t('entry.optional', { label: t('hostlink.note') })}
+          <textarea
+            rows={3}
+            maxLength={NOTE_MAX}
+            autoComplete="off"
+            value={note}
+            disabled={busy}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </label>
+      </div>
+      <button type="button" className="danger" disabled={busy} onClick={send}>
         {busy ? t('common.wait') : t('hostlink.reject')}
       </button>
       <button type="button" disabled={busy} onClick={onBack}>
